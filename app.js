@@ -754,12 +754,14 @@ function seriesBody(s) {
     }).join('')}</div></div>` : '';
   const ordList = [...ordered];
   const lt = s.latest; const nvs = newVols(s);
+  // 每週排程查過但沒變化的作品不會改 latest.checked，最後檢查日記在整份資料的 latestChecked
+  const chk = [lt?.checked, S.lib?.latestChecked].filter(Boolean).sort().pop();
   const pub = lt && (lt.tw || lt.jp) ? `<p class="pubinfo">${[
     lt.tw ? `台灣出到 <b class="num">第 ${lt.tw} 集</b>${lt.twDate ? `<small>（${esc(lt.twDate)}）</small>` : ''}` : '',
     lt.jp ? `日本 <b class="num">${lt.jp}</b> 集${lt.ended ? '・已完結' : ''}` : '',
     lt.twNext ? `下一集 ${esc(lt.twNext)}` : '',
     nvs.length ? `<span class="newt">新刊 ${rangeText(nvs, 3)} 還沒買</span>` : '',
-  ].filter(Boolean).join('<i>・</i>')}<small class="chk">${lt.checked ? `${esc(lt.checked)} 網路查詢` : ''}</small></p>` : '';
+  ].filter(Boolean).join('<i>・</i>')}<small class="chk">${chk ? `${esc(chk)} 檢查・家裡電腦每週一自動查新刊` : ''}</small></p>` : '';
   const log = s.log?.length ? `<div class="section"><h4>購買紀錄</h4><ul class="log">${s.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
   const miss = missingVols(s);
   const nv = nextVol(s);
