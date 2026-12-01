@@ -5,7 +5,7 @@
 
 const DEFAULT_REPO = 'johnnyjong823/manga-shelf-data';
 const LS = { token: 'ms.token', repo: 'ms.repo', lib: 'ms.lib', sha: 'ms.sha', dirty: 'ms.dirty', prices: 'ms.prices',
-  theme: 'ms.theme', sort: 'ms.sort', seen: 'ms.pricesSeen', view: 'ms.view' };
+  theme: 'ms.theme', sort: 'ms.sort', seen: 'ms.pricesSeen', view: 'ms.view', filter: 'ms.filter', tip: 'ms.tipSwipe' };
 const STATUS = {
   partial: { t: '收集中', badge: '收集中' }, ongoing: { t: '連載追新', badge: '追新' }, done: { t: '已收齊', badge: '' },
   want: { t: '想買', badge: '' }, rare: { t: '想買・稀少', badge: '稀少' },
@@ -32,10 +32,11 @@ const store = {
 const S = {
   lib: store.get(LS.lib, null), sha: store.get(LS.sha, null), dirty: store.get(LS.dirty, false), rev: 0,
   prices: store.get(LS.prices, null), token: store.get(LS.token, ''), repo: store.get(LS.repo, DEFAULT_REPO),
-  tab: 'shelf', q: '', filter: 'all', sort: store.get(LS.sort, 'recent'), view: store.get(LS.view, 'grid'), psrc: 'all',
-  sync: 'idle', syncMsg: '未連線', msgs: new Set(),
+  tab: 'shelf', q: '', filter: store.get(LS.filter, 'all'), sort: store.get(LS.sort, 'recent'), view: store.get(LS.view, 'grid'), psrc: 'all',
+  sync: 'idle', syncMsg: '未連線', msgs: new Set(), scroll: {}, animDone: false,
 };
 if (!SORTS[S.sort]) S.sort = 'recent';
+if (!FILTERS.some(([k]) => k === S.filter)) S.filter = 'all';
 
 /* ------------------------------------------------------------ 小工具 */
 const $ = (s, el = document) => el.querySelector(s);
@@ -73,7 +74,7 @@ const I = {
   right: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   grid: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
   list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
-};
+  cloud: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 19h10a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 6.1 9.2 4.9 4.9 0 0 0 7 19z"/></svg>',};
 
 function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
 function coverHTML(s, cls = '') {
@@ -156,11 +157,17 @@ const gh = {
 function setSync(state, msg) {
   S.sync = state; S.syncMsg = msg;
   document.querySelectorAll('.sync').forEach((el) => { el.dataset.s = state; el.querySelector('span').textContent = msg; });
+  syncIcons();
   const b = $('#banner'); if (b) b.innerHTML = bannerHTML();
+}
+// 作品頁右上角的雲朵：綠＝已同步、橘＝待同步、紅＝失敗（點了重試）
+function syncIcons() {
+  document.querySelectorAll('.sync-ic').forEach((el) => { el.dataset.s = S.sync; el.title = S.syncMsg; el.setAttribute('aria-label', `同步狀態：${S.syncMsg}`); });
 }
 // 主區頂端的連線提示：沒 token 或同步失敗時才出現（設定頁本身就有狀態，不重複顯示）
 function bannerHTML() {
   if (!S.lib || S.tab === 'settings') return '';
+  if (!navigator.onLine) return `<div class="banner"><i></i><span>離線中，修改先存在這台，連上網路後會自動同步。</span></div>`;
   if (!S.token) return `<div class="banner"><i></i><span>還沒連線 GitHub，修改只會存在這台裝置。</span><button data-tab="settings">前往設定</button></div>`;
   if (S.sync === 'err') return `<div class="banner err"><i></i><span>同步失敗：${esc(S.syncMsg)}</span><button data-act="sync">重試</button></div>`;
   return '';
@@ -193,7 +200,7 @@ async function pull({ quiet = false } = {}) {
       else { S.lib = remote; S.sha = lib.sha; persist(); setSync('ok', '已同步'); }
     }
     render();
-    if (!quiet) refreshOpenSheet();
+    if (!quiet || !document.activeElement?.closest?.('.sheet input, .sheet textarea')) refreshOpenSheet();
   } catch (e) { setSync('err', e.message || '同步失敗'); if (!S.lib) render(); }   // 第一次載入失敗：骨架換回引導畫面
 }
 let pushTimer = null; let pushing = false; let pushAgain = false;
@@ -226,7 +233,9 @@ function save(s, what) {
   if (s) { s.updated = t; S.msgs.add(`${s.title}${what ? ' ' + what : ''}`); }
   S.lib.updated = t; S.dirty = true; S.rev++; persist(); schedulePush();
 }
-window.addEventListener('online', () => S.dirty && push());
+const refreshBanner = () => { const b = $('#banner'); if (b) b.innerHTML = bannerHTML(); };
+window.addEventListener('online', () => { refreshBanner(); if (S.dirty) push(); });
+window.addEventListener('offline', refreshBanner);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && S.token && !S.dirty && Date.now() - (S.lastPull || 0) > 60000) { S.lastPull = Date.now(); pull({ quiet: true }); }
 });
@@ -284,6 +293,8 @@ function render() {
   const page = S.tab === 'shelf' ? shelfHTML() : S.tab === 'prices' ? pricesHTML() : settingsHTML();
   v.innerHTML = `<div id="banner">${bannerHTML()}</div>${page}`;
   $('#fab').hidden = S.tab !== 'shelf' || !S.lib;
+  // 卡片浮起動畫只在資料第一次出現時播；之後每次重畫（打字搜尋、點集數）都不要整片閃
+  if (S.tab === 'shelf' && S.lib && !S.animDone) { $('#gridwrap')?.classList.add('anim'); S.animDone = true; }
 }
 function unseenNew() {
   if (!S.prices?.items) return 0;
@@ -334,7 +345,7 @@ function onboardHTML() {
 function skeletonHTML() {
   const cards = Array.from({ length: 12 }, (_, i) =>
     `<div class="card sk" style="animation-delay:${i * 30}ms"><div class="cover sk-b"></div><div class="sk-l"></div><div class="sk-l short"></div></div>`).join('');
-  return `<h1 class="page-title">我的書櫃</h1><p class="page-sub">正在從 GitHub 載入收藏…</p><div class="grid">${cards}</div>`;
+  return `<h1 class="page-title">我的書櫃</h1><p class="page-sub">正在從 GitHub 載入收藏…</p><div class="grid anim">${cards}</div>`;
 }
 const loadingFirst = () => !S.lib && S.token && S.sync !== 'err';
 
@@ -351,7 +362,7 @@ function shelfHTML() {
     <div class="tools">
       <label class="searchbox">${I.search}<input id="q" type="search" placeholder="搜尋書名、備註" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search">
         <kbd class="desk-k" title="按 / 跳到搜尋">/</kbd>
-        <span class="sort">${I.sort}<span>${SORTS[S.sort]}</span><select data-sortsel aria-label="排序">${Object.entries(SORTS).map(([k, t]) =>
+        <span class="sort ${S.sort !== 'recent' ? 'on' : ''}">${I.sort}<span>${SORTS[S.sort]}</span><select data-sortsel aria-label="排序：${SORTS[S.sort]}">${Object.entries(SORTS).map(([k, t]) =>
           `<option value="${k}" ${k === S.sort ? 'selected' : ''}>${t}</option>`).join('')}</select></span>
         <button class="viewbtn" data-act="view" aria-label="${S.view === 'list' ? '改成封面牆' : '改成清單'}" title="${S.view === 'list' ? '改成封面牆' : '改成清單'}">${S.view === 'list' ? I.grid : I.list}</button></label>
       <div class="chips" role="toolbar">${FILTERS.map(([k, t]) =>
@@ -362,7 +373,11 @@ function shelfHTML() {
 // 書櫃主體：封面牆或清單；排序選「依狀態分段」時封面牆加段落標題
 function gridHTML() {
   const list = visibleSeries();
-  if (!list.length) return `<div class="empty"><b>📭</b>沒有符合的漫畫</div>`;
+  if (!list.length) {
+    const narrowed = S.q.trim() || S.filter !== 'all';
+    return `<div class="empty"><b>📭</b>${allSeries().length ? '沒有符合的漫畫' : '書櫃還是空的，按右下角＋新增第一部'}${
+      narrowed ? '<br><button class="btn" data-act="clearq">清除搜尋和篩選</button>' : ''}</div>`;
+  }
   if (S.view === 'list') return listHTML(list);
   if (S.sort !== 'status') return `<div class="grid">${list.map(cardHTML).join('')}</div>`;
   let i = 0;
@@ -452,7 +467,7 @@ function pricesHTML() {
     `<button class="chip" data-psrc="${k}" aria-pressed="${S.psrc === k}">${t}</button>`).join('')}</div>` : '';
   const body = groups.map(({ s, items }) => `
     <section class="pgroup">
-      <div class="pgroup-h" data-open="${s.id}">${coverHTML(s)}</div><b>${esc(s.title)}</b><small>${items.length} 項</small></div>
+      <div class="pgroup-h" data-open="${s.id}" role="button" tabindex="0" aria-label="開啟 ${esc(s.title)}">${coverHTML(s)}</div><b>${esc(s.title)}</b><small>${items.length} 項</small><span class="go">${I.right}</span></div>
       ${items.map((w) => priceItemHTML(w)).join('')}
     </section>`).join('');
   return `<h1 class="page-title">行情追蹤</h1><p class="page-sub">電腦每天 0／6／12／18 點搜尋露天、蝦皮、Yahoo、旋轉、FB；點一項看在售清單</p>${head}${srcBar}<div class="prices-wrap">${body}</div>`;
@@ -464,13 +479,19 @@ function priceView(w) {
   const priced = list.filter((r) => r.price != null && !r.guess && !r.bundle).sort((a, b) => a.price - b.price);
   return { ...p, list, count: list.length, low: priced[0] || null, ref: null, hist: null, new: list.filter((r) => r.new).length };
 }
+// 走勢的文字說明：電腦版滑鼠停在小圖上看，手機版展開那一項時直接列出
+function trendText(hist) {
+  if (!hist || hist.length < 2) return '';
+  const ps = hist.map((h) => h[1]);
+  return `${hist[0][0]} ${money(ps[0])} → ${hist[hist.length - 1][0]} ${money(ps[ps.length - 1])}（最低 ${money(Math.min(...ps))}／最高 ${money(Math.max(...ps))}）`;
+}
 // 每日最低價走勢小圖（電腦端 prices.json 的 hist：[[日期, 價格], ...]）
 function sparkHTML(hist) {
   if (!hist || hist.length < 2) return '';
   const ps = hist.map((h) => h[1]); const lo = Math.min(...ps); const hi = Math.max(...ps); const W = 72; const H = 24;
   const pts = ps.map((v, i) => `${((i / (ps.length - 1)) * (W - 4) + 2).toFixed(1)},${(hi === lo ? H / 2 : H - 3 - ((v - lo) / (hi - lo)) * (H - 6)).toFixed(1)}`);
   const d = ps[ps.length - 1] - ps[0];
-  const tip = `${hist[0][0]} ${money(ps[0])} → ${hist[hist.length - 1][0]} ${money(ps[ps.length - 1])}（最低 ${money(lo)}／最高 ${money(hi)}）`;
+  const tip = trendText(hist);
   return `<span class="spark ${d < 0 ? 'down' : d > 0 ? 'up' : ''}" title="${esc(tip)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
     <polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${pts[pts.length - 1].split(',')[0]}" cy="${pts[pts.length - 1].split(',')[1]}" r="2.2" fill="currentColor"/></svg>
@@ -486,10 +507,13 @@ function priceItemHTML(w) {
       <span class="src">${SOURCES[r.source] || r.source}</span><span class="tt">${esc(r.title)}${r.new ? '<span class="tag new">新</span>' : ''}${r.bundle ? '<span class="tag">多本</span>' : ''}</span>
       <span class="pp num">${r.price == null ? '詢價' : (r.guess ? '約' : '') + money(r.price)}</span></a>`).join('');
   const refs = p?.ref ? Object.entries(p.ref).map(([k, r]) => `<a class="prow" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="src">新書</span><span class="tt">${SOURCES[k] || k}${r.note ? `（${esc(r.note)}）` : ''}</span><span class="pp num">${money(r.price)}</span></a>`).join('') : '';
+  const tt = trendText(p?.hist);
+  const trend = tt ? `<div class="prow trend"><span class="src">走勢</span><span class="tt">${esc(tt)}</span></div>` : '';
+  const more = rows || refs || trend;
   return `<div class="pitem ${deal ? 'deal' : ''} ${p && !p.count && S.psrc !== 'all' ? 'dim' : ''}" data-pitem>
     <button class="pitem-h" data-act="pexpand"><span class="n">${esc(w.name)}${p?.new ? `<span class="tag new">新 ${p.new}</span>` : ''}${deal ? '<span class="tag">低於上限</span>' : ''}<small>搜尋「${esc(w.query)}」${w.max_price ? `・上限 ${money(w.max_price)}` : ''}</small></span>
-      ${sparkHTML(p?.hist)}<span class="p">${right}</span>${rows || refs ? I.chev : ''}</button>
-    ${rows || refs ? `<div class="plist">${rows}${refs}</div>` : ''}</div>`;
+      ${sparkHTML(p?.hist)}<span class="p">${right}</span>${more ? I.chev : ''}</button>
+    ${more ? `<div class="plist">${trend}${rows}${refs}</div>` : ''}</div>`;
 }
 
 /* ------------------------------------------------------------ 設定頁 */
@@ -513,7 +537,8 @@ function settingsHTML() {
       <li>Expiration 可選 No expiration，按 Generate token，複製貼到下面</li>
     </ol>
     <a class="btn dark block" href="${tokenURL()}" target="_blank" rel="noopener">到 GitHub 建立 token</a>
-    <div class="row"><input class="input" id="tok" type="password" placeholder="github_pat_…" value="${esc(S.token)}" autocomplete="off" spellcheck="false"></div>
+    <div class="row"><input class="input" id="tok" type="password" placeholder="github_pat_…" value="${esc(S.token)}" autocomplete="off" spellcheck="false">
+      <button class="btn sm" data-act="tokshow" aria-label="顯示 token">顯示</button><button class="btn sm" data-act="tokpaste">貼上</button></div>
     <div class="row"><input class="input" id="repo" placeholder="帳號/repo" value="${esc(S.repo)}" autocomplete="off" spellcheck="false"></div>
     <div class="row"><button class="btn primary grow" data-act="savetoken">儲存並測試</button></div>
     <div class="status-line ${S.sync === 'ok' ? 'ok' : S.sync === 'err' ? 'err' : ''}" id="tokstat">${S.token ? `目前狀態：${esc(S.syncMsg)}` : '尚未設定'}</div>
@@ -547,7 +572,7 @@ function openSheet({ title, body, foot = '', tall = false, kind = '', data = {},
   scrim.addEventListener('click', () => closeTop());
   requestAnimationFrame(() => requestAnimationFrame(() => { scrim.classList.add('on'); el.classList.add('on'); }));
   sheets.push({ el, scrim });
-  history.pushState({ sheet: sheets.length }, '');
+  history.pushState({ sheet: sheets.length, tab: S.tab, d: history.state?.d || 0 }, '');   // 帶著分頁：按「下一頁」回到這筆時不會跳回書櫃
   enableDrag(el);
   document.body.style.overflow = 'hidden';
   return el;
@@ -559,16 +584,68 @@ function removeTop() {
   if (!sheets.length) document.body.style.overflow = '';
 }
 function closeTop() { if (sheets.length) history.back(); }
-window.addEventListener('popstate', () => { if (sheets.length) removeTop(); });
+// 關掉抽屜「之後」再做的事（例如接著開另一個抽屜）：等 popstate 真的處理完，不靠固定秒數猜
+let afterPop = null;
+function closeThen(fn) { afterPop = fn; closeTop(); }
+let navPending = false;   // 已呼叫 history.back()、還在等 popstate
+// 返回鍵：先關抽屜；沒有抽屜就切回上一個分頁（分頁也記在瀏覽紀錄裡，Android 返回鍵不會直接跳出）
+window.addEventListener('popstate', (e) => {
+  navPending = false;
+  if (sheets.length) {
+    removeTop();
+    if (afterPop) { const fn = afterPop; afterPop = null; setTimeout(fn, 330); }
+    return;
+  }
+  const t = e.state?.tab || 'shelf';
+  if (t !== S.tab) showTab(t);
+});
+// 觸控的後續事件綁在手指按下的那個元素上：中途重畫把它拿掉時，脫離畫面的節點不會冒泡到 document，綁在節點本身才收得到
+function trackTouch(target, { move, end, cancel }) {
+  const off = () => {
+    target.removeEventListener('touchmove', move); target.removeEventListener('touchend', onEnd); target.removeEventListener('touchcancel', onCancel);
+  };
+  const onEnd = (e) => { off(); end(e); };
+  const onCancel = (e) => { off(); (cancel || end)(e); };
+  target.addEventListener('touchmove', move, { passive: false });
+  target.addEventListener('touchend', onEnd, { passive: false });
+  target.addEventListener('touchcancel', onCancel);
+}
+// 手勢：從把手／標題列，或內容捲在最頂時往下拉 → 關閉；作品頁在封面區左右滑 → 換上一部／下一部
 function enableDrag(el) {
-  let y0 = null; let dy = 0;
-  const zone = (t) => t.closest('.grab,.sheet-head') && !t.closest('button');
-  el.addEventListener('touchstart', (e) => { if (isDesktop() || !zone(e.target)) return; y0 = e.touches[0].clientY; dy = 0; el.style.transition = 'none'; }, { passive: true });
-  el.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); el.style.transform = `translateY(${dy}px)`; }, { passive: true });
-  el.addEventListener('touchend', () => {
-    if (y0 == null) return; y0 = null; el.style.transition = ''; el.style.transform = '';
-    if (dy > 90) closeTop();
-  });
+  const body = () => $('.sheet-body', el);
+  const reset = () => { el.style.transition = ''; el.style.transform = ''; };
+  el.addEventListener('touchstart', (e) => {
+    if (isDesktop() || e.touches.length > 1 || e.target.closest('input,textarea')) return;   // select 只在點一下時打開，拖曳不受影響
+    const x0 = e.touches[0].clientX; const y0 = e.touches[0].clientY;
+    const inHead = !!(e.target.closest('.grab,.sheet-head') && !e.target.closest('button'));
+    const atTop = body().scrollTop <= 0;
+    // 螢幕最左邊留給 iOS Safari 的返回手勢
+    const hero = el.dataset.kind === 'series' && !!e.target.closest('.hero') && x0 > 24;
+    if (!inHead && !atTop && !hero) return;
+    const g = { mode: '', canDrag: inHead || atTop, dx: 0, dy: 0, done: false };
+    trackTouch(e.target, {
+      move(ev) {
+        if (g.done) return;
+        if (paint.active) { g.done = true; reset(); return; }
+        const dx = ev.touches[0].clientX - x0; const dy = ev.touches[0].clientY - y0;
+        if (!g.mode) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (hero && Math.abs(dx) > Math.abs(dy) * 1.4) g.mode = 'swipe';
+          else if (g.canDrag && dy > Math.abs(dx) && body().scrollTop <= 0) { g.mode = 'drag'; el.style.transition = 'none'; }
+          else { g.done = true; return; }
+        }
+        ev.preventDefault();
+        if (g.mode === 'drag') { g.dy = Math.max(0, dy); el.style.transform = `translateY(${g.dy}px)`; }
+        else g.dx = dx;
+      },
+      end() {
+        if (g.done || !g.mode) return;
+        if (g.mode === 'drag') { reset(); if (g.dy > 90) closeTop(); }
+        else if (Math.abs(g.dx) > 60) stepSeries(el, g.dx < 0 ? 1 : -1);
+      },
+      cancel() { if (g.mode === 'drag') reset(); },   // 被系統打斷：不關、不換
+    });
+  }, { passive: true });
 }
 function topSheet() { return sheets[sheets.length - 1]?.el; }
 function refreshOpenSheet() {
@@ -587,10 +664,16 @@ function openSeries(id) {
   const s = findSeries(id); if (!s) return;
   const el = openSheet({ title: '', body: seriesBody(s), tall: true, kind: 'series', data: { id },
     headExtra: `<button class="iconbtn deskflex" data-act="sprev" aria-label="上一部" title="上一部（←）">${I.left}</button>
-      <button class="iconbtn deskflex" data-act="snext" aria-label="下一部" title="下一部（→）">${I.right}</button>` });
+      <button class="iconbtn deskflex" data-act="snext" aria-label="下一部" title="下一部（→）">${I.right}</button>
+      <button class="iconbtn sync-ic" data-act="sync">${I.cloud}</button>` });
+  syncIcons();
   // 開抽屜當下的順序先記住：之後編輯會讓排序／篩選變動，左右切換仍照原本書櫃上看到的順序走
   const order = visibleSeries().map((x) => x.id);
   el._order = order.includes(id) ? order : [id, ...order];
+  if (!isDesktop() && !store.get(LS.tip, false)) {
+    store.set(LS.tip, true);
+    setTimeout(() => toast('小技巧：封面區左右滑換一部，往下拉關閉'), 700);
+  }
 }
 // 抽屜裡直接換到上一部／下一部，不用關掉再開
 function stepSeries(el, d) {
@@ -599,6 +682,7 @@ function stepSeries(el, d) {
   const next = findSeries(order[i < 0 ? 0 : (i + d + order.length) % order.length]);
   el.dataset.id = next.id; el._lastVol = null;
   const b = $('.sheet-body', el); b.innerHTML = seriesBody(next); b.scrollTop = 0;
+  b.classList.remove('swap-n', 'swap-p'); void b.offsetWidth; b.classList.add(d > 0 ? 'swap-n' : 'swap-p');
 }
 function seriesBody(s) {
   const own = ownedCount(s); const owned = new Set(s.owned || []);
@@ -618,6 +702,7 @@ function seriesBody(s) {
     `<button class="x" data-extra="${i}"><span class="tick ${x.owned ? 'on' : ''}">${I.check}</span><span>${esc(x.name)}<br><small>${[x.isbn && 'ISBN ' + x.isbn, x.date, x.price && money(x.price)].filter(Boolean).map(esc).join('・')}</small></span></button>`).join('')}</div></div>` : '';
   const log = s.log?.length ? `<div class="section"><h4>購買紀錄</h4><ul class="log">${s.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
   const miss = missingVols(s);
+  const nv = nextVol(s);
   const facts = [
     s.total && own && miss.length ? `缺 <b class="num">${rangeText(miss, 4)}</b>` : '',
     s.spent != null ? `已花 <b class="num">${money(s.spent)}</b>` : '',
@@ -635,19 +720,20 @@ function seriesBody(s) {
         <span class="pill">${esc(s.edition || '一般版')} ▾<select data-f="edition">${EDITIONS.map((e) => `<option ${e === s.edition ? 'selected' : ''}>${e}</option>`).join('')}</select></span>
         <span class="pill">${s.finished ? '已完結' : '連載中'} ▾<select data-f="finished"><option value="1" ${s.finished ? 'selected' : ''}>已完結</option><option value="0" ${!s.finished ? 'selected' : ''}>連載中</option></select></span>
       </div>
-      <div class="big-prog"><b class="num">${own}</b>/ ${s.total || '?'} 集</div>
+      <div class="prog-row"><div class="big-prog"><b class="num">${own}</b>/ ${s.total || '?'} 集</div>${nv
+        ? `<button class="nextvol num" data-act="nextvol" aria-label="${nvLabel(nv)}" title="${nvLabel(nv)}">${I.plus}第 ${nv.v} 集</button>` : ''}</div>
       ${facts ? `<div class="hero-facts">${facts}</div>` : ''}
     </div>
   </div>
 
   <div class="sd-cols"><div>
   <div class="section">
-    <h4>集數<span style="font-weight:500;color:var(--ink-3);font-size:12.5px">點一下切換有沒有<span class="desk-i">，Shift＋點一次切換一段</span></span>
-      <span class="act" style="margin-left:auto"></span>
-      <span class="stepper"><button data-act="total" data-d="-1" aria-label="減少">−</button><span class="num">${s.total || 0}</span><button data-act="total" data-d="1" aria-label="增加">＋</button></span></h4>
+    <h4>集數<span style="font-weight:500;color:var(--ink-3);font-size:12.5px">點一下切換有沒有</span>
+      <span class="stepper" style="margin-left:auto"><button data-act="total" data-d="-1" aria-label="減少集數">−</button><span class="num">${s.total || 0}</span><button data-act="total" data-d="1" aria-label="增加集數">＋</button></span></h4>
     ${s.total ? `<div class="vols">${vols}</div>
-      <div class="legend"><span><i class="own"></i>已收</span><span><i></i>還沒有</span><span><i class="w"></i>追蹤中</span>
-        <span style="margin-left:auto;gap:12px"><button class="act" data-act="allvol" style="color:var(--accent);font-weight:700">全部有</button><button data-act="novol" style="color:var(--ink-3);font-weight:700">清除</button></span></div>`
+      <div class="legend"><span><i class="own"></i>已收</span><span><i></i>還沒有</span><span><i class="w"></i>追蹤中</span></div>
+      <div class="vol-acts"><p class="hint"><span class="mob-i">長按後拖曳，可一次選一段</span><span class="desk-i">Shift＋點，可一次切換一段</span></p>
+        <button class="minibtn acc" data-act="allvol">全部有</button><button class="minibtn" data-act="novol">清除</button></div>`
       : '<p class="hint">先用右上角＋設定出版集數。</p>'}
   </div>
 
@@ -673,6 +759,37 @@ function seriesBody(s) {
     <span class="hint" style="margin:0">更新於 ${fmtTime(s.updated)}</span>
     <button class="btn danger" data-act="delseries">刪除這部</button>
   </div>`;
+}
+// 「下一集」：已收最大集數的下一集；已經收到最後一集但中間有缺 → 補最前面缺的；全收齊又還在連載 → 新出的一集（集數＋1）
+function nextVol(s) {
+  const own = s.owned || []; const max = own.length ? Math.max(...own) : 0;
+  if (s.total && max < s.total) return { v: max + 1 };
+  const miss = missingVols(s); if (miss.length) return { v: miss[0] };
+  if (!s.finished) return { v: Math.max(s.total || 0, max) + 1, grow: true };
+  return null;
+}
+const nvLabel = (nv) => (nv.grow ? `買了新出的第 ${nv.v} 集` : `第 ${nv.v} 集買了`);
+function markNext(s) {
+  const nv = nextVol(s); if (!nv) return;
+  const before = snap(s);
+  if (nv.grow && nv.v > (s.total || 0)) s.total = nv.v;
+  s.owned = [...new Set([...(s.owned || []), nv.v])].sort((a, b) => a - b);
+  autoStatus(s); save(s, `第${nv.v}集`);
+  if (navigator.vibrate) navigator.vibrate(10);
+  refreshOpenSheet(); render();
+  undoable(`${s.title} 第 ${nv.v} 集已收${nv.grow ? `（共 ${nv.v} 集）` : ''}`, before);
+}
+// 書櫃長按封面：快速動作
+function openQuick(id) {
+  const s = findSeries(id); if (!s) return;
+  const nv = nextVol(s);
+  openSheet({ title: '快速動作', kind: 'quick', data: { id }, body: `
+    <div class="qhead">${coverHTML(s)}</div><div><b>${esc(s.title)}</b><small>${STATUS[s.status]?.t || ''}・已收 ${ownedCount(s)}／${s.total || '?'} 集</small></div></div>
+    <div class="qlist">
+      ${nv ? `<button class="btn primary block" data-act="qnext">${I.plus}${nvLabel(nv)}</button>` : ''}
+      <button class="btn block" data-act="qopen">開啟作品頁</button>
+      <button class="btn block" data-act="qwatch">加入行情搜尋</button>
+    </div>` });
 }
 function autoStatus(s) {
   const own = ownedCount(s);
@@ -726,7 +843,8 @@ function drawComposer(el) {
     <div class="seg" style="margin-top:4px">${[['vols', '指定集數'], ['set', '整套'], ['custom', '自訂']].map(([k, t]) =>
       `<button data-cmode="${k}" aria-pressed="${st.mode === k}">${t}</button>`).join('')}</div>
     ${st.mode === 'vols' ? `<div class="section"><h4>要找哪幾集<span style="font-weight:500;color:var(--ink-3);font-size:12.5px">淡色＝已有・紅框＝已追蹤</span>
-        <button class="act" data-act="cmissing">選全部缺的</button></h4><div class="vols">${volsHTML || '<p class="hint">這部還沒設定集數</p>'}</div></div>` : ''}
+        <button class="act" data-act="cmissing">選全部缺的</button></h4><div class="vols">${volsHTML || '<p class="hint">這部還沒設定集數</p>'}</div>
+        ${volsHTML ? '<p class="hint mob-i">長按後拖曳，可一次選一段</p>' : ''}</div>` : ''}
     ${st.mode === 'custom' ? `<div class="section"><h4>自訂搜尋</h4><div class="fields">
         <div class="field"><label>名稱</label><input data-c="cname" value="${esc(st.cname)}" placeholder="例：角色公式集 二乃"></div>
         <div class="field"><label>搜尋字</label><input data-c="cquery" value="${esc(st.cquery)}" placeholder="丟給各平台的關鍵字"></div>
@@ -822,20 +940,41 @@ function saveAdd(el) {
     total, owned: st.status === 'done' ? Array.from({ length: total }, (_, i) => i + 1) : [], listPrice: null, spent: null, note: '',
     buyDate: null, created: t.slice(0, 10), updated: t, cover: st.cover, watch: [] };
   S.lib.series.unshift(s); save(s, '新增');
-  closeTop();
-  setTimeout(() => { S.filter = 'all'; S.q = ''; render(); openSeries(s.id); }, 340);
+  S.filter = 'all'; S.q = ''; store.set(LS.filter, 'all');
+  closeThen(() => { render(); openSeries(s.id); });
 }
 
 /* ------------------------------------------------------------ 事件 */
+/* ---- 分頁切換：記在瀏覽紀錄裡，每個分頁各自記住捲到哪 */
+function showTab(t) {
+  S.scroll[S.tab] = scrollY;
+  S.tab = t;
+  if (t === 'prices' && S.prices?.updated) store.set(LS.seen, S.prices.updated);
+  document.body.classList.remove('hide-top');
+  lastY = S.scroll[t] || 0;
+  render(); scrollTo({ top: lastY });
+}
+function goTab(t) {
+  if (navPending) return;
+  if (t === S.tab) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  const st = history.state || {};
+  if (t === 'shelf' && st.d > 0) { navPending = true; history.back(); return; }   // popstate 會切回書櫃
+  if (S.tab === 'shelf') history.pushState({ tab: t, d: 1 }, '');
+  else history.replaceState({ tab: t, d: st.d || 0 }, '');
+  showTab(t);
+}
+
+let noClickUntil = 0;   // 長按觸發後，放開手指時不要再當成一次點擊
 document.addEventListener('click', (e) => {
+  if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
   const t = e.target;
   const tab = t.closest('[data-tab]');
-  if (tab) { S.tab = tab.dataset.tab; if (S.tab === 'prices' && S.prices?.updated) store.set(LS.seen, S.prices.updated); render(); scrollTo({ top: 0 }); return; }
+  if (tab) { goTab(tab.dataset.tab); return; }
   const open = t.closest('[data-open]');
   if (open && !t.closest('.sheet')) { openSeries(open.dataset.open); return; }
   if (open && t.closest('.sheet')) { return; }
   const f = t.closest('[data-filter]');
-  if (f) { S.filter = f.dataset.filter; render(); return; }
+  if (f) { S.filter = f.dataset.filter; store.set(LS.filter, S.filter); render(); return; }
   const sk = t.closest('[data-sortk]');
   if (sk) { S.sort = sk.dataset.sortk; store.set(LS.sort, S.sort); render(); return; }
   const ps = t.closest('[data-psrc]');
@@ -850,6 +989,7 @@ document.addEventListener('click', (e) => {
   if (sheet?.dataset.kind === 'series') {
     const s = findSeries(sheet.dataset.id); if (!s) return;
     if (act === 'sprev' || act === 'snext') { stepSeries(sheet, act === 'snext' ? 1 : -1); return; }
+    if (act === 'nextvol') { markNext(s); return; }
     const vol = t.closest('[data-vol]');
     if (vol) {
       // Shift＋點：從上一次點的那集到這集，全部設成跟這集一樣的新狀態
@@ -886,12 +1026,19 @@ document.addEventListener('click', (e) => {
       if (act === 'wdel') undoable(`已移除「${w.name}」`, before);
       return;
     }
-    if (act === 'delseries') {
-      if (!confirm(`確定刪除「${s.title}」？`)) return;
+    if (act === 'delseries') {   // 不再跳確認框：刪了可以按提示列的「復原」
       const before = snap(s); const idx = S.lib.series.indexOf(s);
       S.lib.deleted = { ...(S.lib.deleted || {}), [s.id]: nowISO() };
       S.lib.series = S.lib.series.filter((x) => x !== s); S.msgs.add(`刪除 ${s.title}`); save(null);
       closeTop(); render(); undoable(`已刪除「${before.title}」`, before, idx); return;
+    }
+  }
+  // ---- 書櫃長按的快速動作
+  if (sheet?.dataset.kind === 'quick') {
+    const s = findSeries(sheet.dataset.id);
+    if (s && act === 'qnext') { markNext(s); closeTop(); return; }
+    if (s && (act === 'qopen' || act === 'qwatch')) {
+      closeThen(() => (act === 'qopen' ? openSeries(s.id) : openWatchComposer(s))); return;
     }
   }
   // ---- 行情搜尋編輯器
@@ -930,6 +1077,17 @@ document.addEventListener('click', (e) => {
   if (act === 'sync') { S.dirty ? push() : pull(); return; }
   if (act === 'pull') { pull().then(() => toast(S.sync === 'ok' ? '已同步' : S.syncMsg)); return; }
   if (act === 'savetoken') { saveToken(); return; }
+  if (act === 'clearq') { S.q = ''; S.filter = 'all'; store.set(LS.filter, 'all'); render(); return; }
+  if (act === 'tokshow') {
+    const i = $('#tok'); const show = i.type === 'password'; i.type = show ? 'text' : 'password';
+    const b = t.closest('[data-act]'); b.textContent = show ? '隱藏' : '顯示'; b.setAttribute('aria-label', show ? '隱藏 token' : '顯示 token'); return;
+  }
+  if (act === 'tokpaste') {
+    if (!navigator.clipboard?.readText) { toast('這個瀏覽器不能直接讀剪貼簿，請長按輸入框貼上'); return; }
+    navigator.clipboard.readText().then((x) => { $('#tok').value = x.trim(); toast('已貼上，按「儲存並測試」'); })
+      .catch(() => toast('沒有剪貼簿權限，請長按輸入框貼上'));
+    return;
+  }
   if (act === 'export') {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.lib, null, 1)], { type: 'application/json' }));
     a.download = `漫畫櫃備份-${nowISO().slice(0, 10)}.json`; a.click(); return;
@@ -964,6 +1122,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"][data-open]')) { e.preventDefault(); e.target.click(); return; }
   if (e.key === '/' && !sheets.length && S.tab === 'shelf') { const q = $('#q'); if (q) { e.preventDefault(); q.focus(); q.select(); } return; }
   const top = topSheet();
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && top?.dataset.kind === 'series') { e.preventDefault(); stepSeries(top, e.key === 'ArrowRight' ? 1 : -1); }
@@ -1000,7 +1159,7 @@ async function saveToken() {
     await gh.repoOK();
     await pull();
     show(S.sync === 'ok' ? `連線成功，載入 ${allSeries().length} 部作品` : S.syncMsg, S.sync === 'ok' ? 'ok' : 'err');
-    if (S.sync === 'ok') { toast('連線成功'); setTimeout(() => { S.tab = 'shelf'; render(); }, 900); }
+    if (S.sync === 'ok') { toast('連線成功'); setTimeout(() => goTab('shelf'), 900); }
   } catch (err) { setSync('err', err.message); show(err.message, 'err'); }
 }
 
@@ -1014,10 +1173,180 @@ function applyTheme() {
 // iOS Safari 不理 user-scalable=no，雙指縮放要自己擋
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-addEventListener('scroll', () => $('#top').classList.toggle('scrolled', scrollY > 4), { passive: true });
+
+/* ------------------------------------------------------------ 手機手勢 */
+// 1) 集數格長按 0.38 秒後拖曳：從按下那集塗到手指所在那集（作品頁＝已收、行情編輯器＝要找的集數）
+// 2) 書櫃封面／清單列長按 0.45 秒：快速動作
+// 3) 頁面捲在最頂時往下拉：同步
+const paint = { active: false };
+let press = null;   // 等待長按成立中的那一下
+let ptr = null;     // 下拉同步中
+const pt = (e) => ({ x: e.touches[0].clientX, y: e.touches[0].clientY });
+function volsOf(sheet, attr) { return [...sheet.querySelectorAll(`[data-${attr}]`)]; }
+function paintBase(sheet, attr) {
+  if (attr === 'vol') return new Set(findSeries(sheet.dataset.id)?.owned || []);
+  return new Set(sheet._st.vols);
+}
+function showPaint() {
+  const { sheet, attr, from, to, state, base } = paint;
+  const [a, b] = [Math.min(from, to), Math.max(from, to)];
+  for (const btn of volsOf(sheet, attr)) {
+    const v = +btn.dataset[attr]; const inR = v >= a && v <= b && !btn.disabled;
+    btn.classList.toggle('own', inR ? state : base.has(v));
+    btn.classList.toggle('paint', inR);
+    if (attr === 'vol' && inR) btn.classList.remove('watched');
+  }
+}
+function commitPaint() {
+  const { sheet, attr, from, to, state } = paint;
+  const [a, b] = [Math.min(from, to), Math.max(from, to)];
+  sheet.querySelector('.vols')?.classList.remove('painting');
+  if (attr === 'vol') {
+    const s = findSeries(sheet.dataset.id); if (!s) return;
+    const before = snap(s); const set = new Set(s.owned || []);
+    for (let x = a; x <= b; x++) state ? set.add(x) : set.delete(x);
+    s.owned = [...set].sort((p, q) => p - q); sheet._lastVol = to;
+    autoStatus(s); save(s, a === b ? `第${a}集` : `第${a}–${b}集`);
+    refreshOpenSheet(); render();
+    if (a !== b) undoable(`第 ${a}–${b} 集設為${state ? '已收' : '還沒有'}`, before);
+  } else {
+    const st = sheet._st; const tracked = new Set((sheet._s.watch || []).map((w) => w.volume).filter(Boolean));
+    for (let x = a; x <= b; x++) if (!tracked.has(x)) state ? st.vols.add(x) : st.vols.delete(x);
+    sheet._lastC = to; drawComposer(sheet);
+  }
+}
+function cancelPaint() {   // 被系統打斷：不寫入，畫面還原
+  const { sheet, attr } = paint; paint.active = false;
+  sheet.querySelector('.vols')?.classList.remove('painting');
+  if (attr === 'vol') refreshOpenSheet(); else drawComposer(sheet);
+}
+let ptrBusy = false;   // 下拉同步進行中：不要再接受第二次下拉
+function drawPtr(dy, cls = '') {
+  const el = $('#ptr'); const p = Math.min(dy, 120);
+  el.className = 'ptr ' + cls;
+  el.style.opacity = Math.min(1, p / 50);
+  el.style.transform = `translateY(${p * 0.55 - 44}px) rotate(${p * 2.6}deg)`;
+}
+const LONG_SLOP = 6;   // 長按等待期間手指移動超過這個距離就當成捲動
+document.addEventListener('touchstart', (e) => {
+  if (press) { clearTimeout(press.timer); press.card?.classList.remove('pressing'); }
+  press = null; ptr = null;
+  if (isDesktop() || e.touches.length > 1) return;
+  const p0 = pt(e); const t = e.target;
+  const vb = t.closest('.sheet [data-vol], .sheet [data-cvol]');
+  const card = !vb && !sheets.length && t.closest('.card[data-open], .lrow[data-open]');
+  if (vb && !vb.disabled) {
+    const attr = vb.dataset.vol ? 'vol' : 'cvol'; const sheet = vb.closest('.sheet');
+    const me = press = { ...p0, timer: setTimeout(() => {
+      if (press !== me) return; me.timer = null;
+      if (!vb.isConnected || topSheet() !== sheet) return;   // 等待中重畫或換了抽屜
+      const v = +vb.dataset[attr]; const base = paintBase(sheet, attr);
+      Object.assign(paint, { active: true, sheet, attr, from: v, to: v, state: !base.has(v), base });
+      sheet.querySelector('.vols')?.classList.add('painting');
+      if (navigator.vibrate) navigator.vibrate(15);
+      showPaint();
+    }, 380) };
+  } else if (card) {
+    card.classList.add('pressing');
+    const me = press = { ...p0, card, timer: setTimeout(() => {
+      if (press !== me) return; me.timer = null; card.classList.remove('pressing');
+      if (!card.isConnected || sheets.length) return;
+      ptr = null;
+      noClickUntil = Date.now() + 600;
+      if (navigator.vibrate) navigator.vibrate(15);
+      openQuick(card.dataset.open);
+    }, 450) };
+  }
+  if (!ptrBusy && !sheets.length && S.token && S.lib && scrollY <= 0 && (S.tab === 'shelf' || S.tab === 'prices') && !t.closest('.chips,input,select')) {
+    ptr = { ...p0, dy: 0 };
+  }
+  if (press || ptr) trackTouch(t, { move: touchMove, end: touchEnd, cancel: touchCancel });
+}, { passive: true });
+function touchMove(e) {
+  if (e.touches.length > 1) return;
+  const p = pt(e);
+  if (press?.timer && Math.hypot(p.x - press.x, p.y - press.y) > LONG_SLOP) {
+    clearTimeout(press.timer); press.card?.classList.remove('pressing'); press = null;
+  }
+  if (paint.active) {
+    e.preventDefault();
+    if (!paint.sheet.isConnected) { paint.active = false; return; }
+    const hit = document.elementFromPoint(p.x, p.y)?.closest(`[data-${paint.attr}]`);
+    if (hit && hit.closest('.sheet') === paint.sheet) {
+      const v = +hit.dataset[paint.attr];
+      if (v !== paint.to) { paint.to = v; showPaint(); if (navigator.vibrate) navigator.vibrate(4); }
+    }
+    // 拖到內容區上下邊緣時順便捲動，集數很多時也塗得到
+    const body = $('.sheet-body', paint.sheet); const r = body.getBoundingClientRect();
+    if (p.y > r.bottom - 48) body.scrollTop += 12; else if (p.y < r.top + 48) body.scrollTop -= 12;
+    return;
+  }
+  if (ptr) {
+    const dy = p.y - ptr.y; const dx = p.x - ptr.x;
+    if (sheets.length || scrollY > 0 || (ptr.dy === 0 && (dy < 0 || Math.abs(dx) > Math.abs(dy)))) { ptr = null; drawPtr(0, 'back'); return; }
+    ptr.dy = Math.max(0, dy); drawPtr(ptr.dy, ptr.dy > 80 ? 'ready' : '');
+  }
+}
+function touchEnd(e) {
+  if (press?.timer) { clearTimeout(press.timer); press.card?.classList.remove('pressing'); }
+  else if (press?.card) e.preventDefault();   // 長按已經開了快速動作，放開不要再開作品頁
+  press = null;
+  if (paint.active) {
+    e.preventDefault(); paint.active = false; noClickUntil = Date.now() + 500;
+    if (paint.sheet.isConnected) commitPaint();
+  }
+  if (ptr) {
+    const ready = ptr.dy > 80 && !sheets.length; ptr = null;
+    if (!ready) { drawPtr(0, 'back'); return; }
+    ptrBusy = true; drawPtr(80, 'back spin ready');
+    (S.dirty ? push() : pull()).finally(() => { ptrBusy = false; drawPtr(0, 'back'); toast(S.sync === 'ok' ? '已同步' : S.syncMsg); });
+  }
+}
+function touchCancel() {
+  if (press?.timer) clearTimeout(press.timer);
+  press?.card?.classList.remove('pressing'); press = null;
+  if (ptr) { ptr = null; drawPtr(0, 'back'); }
+  if (paint.active) cancelPaint();
+}
+// Android 長按會跳出系統選單，書櫃卡片和集數格不要
+document.addEventListener('contextmenu', (e) => { if (!isDesktop() && e.target.closest('.card,.lrow,[data-vol],[data-cvol]')) e.preventDefault(); });
+
+/* ------------------------------------------------------------ 捲動：頂部列收合 */
+let lastY = 0;
+addEventListener('scroll', () => {
+  const y = scrollY; $('#top').classList.toggle('scrolled', y > 4);
+  if (sheets.length || isDesktop()) { lastY = y; return; }
+  const dy = y - lastY;
+  if (y < 60 || dy < -6) document.body.classList.remove('hide-top');
+  else if (dy > 6 && y > 120 && !document.activeElement?.matches?.('#q')) document.body.classList.add('hide-top');
+  if (Math.abs(dy) > 6 || y < 60) lastY = y;
+}, { passive: true });
+
+/* ------------------------------------------------------------ 螢幕鍵盤：抽屜貼著可見區域底部，輸入框捲到中間 */
+if (window.visualViewport) {
+  const vv = window.visualViewport; const root = document.documentElement;
+  const fit = () => {
+    root.style.setProperty('--kb', `${Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px`);
+    root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+  };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+}
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (isDesktop() || !t.matches?.('input:not([type="search"]),textarea') || !t.closest('.sheet')) return;
+  setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320);
+});
 
 applyTheme();
 if (!S.token && !S.lib) S.tab = 'settings';
+{
+  const hs = history.state;
+  if (hs?.sheet) { navPending = true; history.back(); }   // 抽屜不會跟著重開，這筆紀錄已經沒用
+  else {
+    if (hs?.tab && (S.lib || S.token)) S.tab = hs.tab;
+    history.replaceState({ tab: S.tab, d: hs?.d || 0 }, '');
+  }
+}
 if (S.token && !S.lib) { S.sync = 'busy'; S.syncMsg = '同步中'; }   // 先畫骨架，pull() 完成後再換成書櫃
 render();
 if (S.token) { S.lastPull = Date.now(); pull({ quiet: true }); }
