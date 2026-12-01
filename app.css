@@ -237,12 +237,22 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .cand span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 .log{margin:0;padding-left:18px;font-size:13.5px;color:var(--ink-2)}
-.extras .x{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:14px}
+/* 其他相關書：左邊書名＋ISBN，右邊「未收／下單／已收」三段按鈕；左緣色條表示狀態 */
+.extras .x{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;position:relative}
 .extras .x+.x{border-top:1px solid var(--line)}
-.extras .x span{flex:1}
-.extras .x small{color:var(--ink-3)}
-.tick{width:24px;height:24px;border-radius:7px;border:1.5px dashed var(--line);display:grid;place-items:center;flex:none;color:transparent}
-.tick.on{background:var(--good);border:0;color:#fff}
+.extras .x::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:transparent}
+.extras .x.st-own::before{background:var(--good)}
+.extras .x.st-ord::before{background:var(--blue)}
+.x-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+.x-main b{font-size:14px;font-weight:700;line-height:1.35}
+.x-main small{font-size:12px;color:var(--ink-3);line-height:1.4;overflow-wrap:anywhere}
+.x.st-none .x-main b{color:var(--ink-2)}
+.tri{flex:none;display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--paper-2)}
+.tri button{height:34px;min-width:44px;padding:0 8px;border-radius:8px;font-size:12.5px;font-weight:700;color:var(--ink-3);transition:background .15s,color .15s}
+.tri button.t-none[aria-pressed="true"]{background:var(--card);color:var(--ink-2);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tri button.t-ord[aria-pressed="true"]{background:var(--blue);color:#fff}
+.tri button.t-own[aria-pressed="true"]{background:var(--good);color:#fff}
+.section>h4 .h-cnt{font-style:normal;font-weight:600;font-size:12.5px;color:var(--ink-3);letter-spacing:0}
 
 /* ---------- 行情頁 ---------- */
 .runcard{background:var(--ink);color:var(--paper);border-radius:var(--radius);padding:14px 16px;margin:8px 0 16px;position:relative;overflow:hidden}
@@ -565,6 +575,75 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .pgroup-h{cursor:pointer}
 .pgroup-h .go{flex:none;color:var(--ink-3);display:grid;place-items:center}
 .prow.trend{background:var(--paper-2);color:var(--ink-2);font-size:12.5px}
+
+/* =========================================================
+   第四輪：已下單狀態、收集程度顏色、相關書標籤、出版進度
+   ========================================================= */
+.ordn{color:var(--blue);font-style:normal;font-weight:700}
+.stat .osub,.side-stats .osub{display:block;color:var(--blue);font-weight:700;font-size:12px;line-height:1.3}
+.newt{color:var(--accent);font-weight:800}
+/* 集數格：已下單＝藍底藍框 */
+.vol.ord{background:var(--blue-soft);border:1.5px solid var(--blue);color:var(--blue)}
+.legend{flex-wrap:wrap;row-gap:4px}
+.legend i.ord{background:var(--blue-soft);border:1.5px solid var(--blue)}
+.brush{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.brush>span{flex:none;font-size:12.5px;color:var(--ink-3)}
+.brush .seg{flex:1;max-width:280px}
+.brush .seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px}
+.brush .seg button i{width:11px;height:11px;border-radius:3px}
+.brush .b-own i{background:var(--ink)}
+.brush .b-ord i{background:var(--blue-soft);border:1.5px solid var(--blue)}
+.brush .b-ord[aria-pressed="true"]{color:var(--blue)}
+.arrive{height:40px;padding:0 14px 0 10px;border-radius:12px;background:var(--blue);color:#fff;font-weight:800;font-size:14.5px;
+  display:inline-flex;align-items:center;gap:5px;transition:transform .12s}
+.arrive:active{transform:scale(.94)}
+.qlist .arrive-b{background:var(--blue-soft);color:var(--blue)}
+/* 出版進度（網路查的） */
+.pubinfo{display:block;margin:-2px 0 12px;padding:9px 12px;border-radius:11px;background:var(--paper-2);font-size:13px;color:var(--ink-2);line-height:1.5}
+.pubinfo b{color:var(--ink);font-weight:800}
+.pubinfo i{font-style:normal;color:var(--ink-3)}
+.pubinfo small{font-size:12px;color:var(--ink-3)}
+.pubinfo .chk{display:block;margin-top:1px}
+
+/* 進度條：已收＋已下單（藍斜紋）；數字依收集程度上色 */
+.bar{display:flex}
+.bar i{flex:none;border-radius:0}
+.bar i:first-child{border-radius:4px 0 0 4px}
+.bar i.o{background:repeating-linear-gradient(-45deg,var(--blue) 0 3px,color-mix(in srgb,var(--blue) 45%,transparent) 3px 6px)}
+.cnt{flex:none;color:var(--ink-3)}
+.cnt b{font-weight:800;color:var(--ink-2)}
+.cnt .ordn{margin-left:3px;font-size:11.5px}
+.prog .bar{height:5px}
+.lv-full .bar i:first-child{background:var(--good)}
+.lv-full .cnt b{color:var(--good)}
+.lv-part .bar i:first-child{background:var(--warn)}
+.lv-part .cnt b{color:var(--warn)}
+/* 一本都沒有的作品封面淡一點，有收的自然跳出來 */
+.card.lv-none .cover img,.card.lv-none .ph{filter:grayscale(.75) brightness(1.04);opacity:.72}
+.card.lv-full .cover{box-shadow:0 0 0 2.5px var(--good),var(--shadow)}
+.badge.done{display:inline-flex;align-items:center;gap:2px}
+.newpin{position:absolute;z-index:3;top:6px;right:6px;font-size:11.5px;font-weight:800;padding:2px 6px;border-radius:6px;background:var(--accent);color:var(--accent-ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+/* 相關書標籤 */
+.xtag{align-self:flex-start;display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--ink-3);padding:1px 7px;border-radius:6px;
+  background:var(--paper-2);white-space:nowrap}
+.xtag b{color:var(--ink-2);font-weight:800}
+.xtag.full{background:var(--good-soft);color:var(--good)}
+.xtag.full b{color:var(--good)}
+.card .xtag{margin-top:-2px}
+/* 清單列：左緣色條＝收集程度 */
+.lrow:not(.lhead){position:relative}
+.lrow.lv-full::before,.lrow.lv-part::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:3.5px;border-radius:0 3px 3px 0}
+.lrow.lv-full::before{background:var(--good)}
+.lrow.lv-part::before{background:var(--warn)}
+.lrow.lv-none .lc .cover{opacity:.6;filter:grayscale(.7)}
+.lrow .lp .cnt{font-size:12.5px}
+.lsub{display:flex;gap:6px;align-items:center;margin-top:2px;min-width:0}
+.lsub.dk{display:none}
+.lsub .newt{font-size:12px}
+@media (min-width:960px){
+  .lsub.dk{display:flex}
+  .lsub.mob{display:none}
+}
 
 /* 空結果、設定頁 token 列 */
 .empty .btn{margin-top:14px}
