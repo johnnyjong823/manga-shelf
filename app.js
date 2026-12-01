@@ -792,13 +792,13 @@ async function saveToken() {
   if (!tok) { line.textContent = '請貼上 token'; line.className = 'status-line err'; return; }
   S.token = tok; S.repo = repo; store.set(LS.token, tok); store.set(LS.repo, repo);
   line.textContent = '測試中…'; line.className = 'status-line';
+  const show = (msg, cls) => { const l = $('#tokstat'); if (l) { l.textContent = msg; l.className = 'status-line ' + cls; } }; // pull() 會重畫設定頁
   try {
     await gh.repoOK();
     await pull();
-    line.textContent = S.sync === 'ok' ? `連線成功，載入 ${allSeries().length} 部作品` : S.syncMsg;
-    line.className = 'status-line ' + (S.sync === 'ok' ? 'ok' : 'err');
-    if (S.sync === 'ok') { toast('連線成功'); setTimeout(() => { S.tab = 'shelf'; render(); }, 700); }
-  } catch (err) { line.textContent = err.message; line.className = 'status-line err'; setSync('err', err.message); }
+    show(S.sync === 'ok' ? `連線成功，載入 ${allSeries().length} 部作品` : S.syncMsg, S.sync === 'ok' ? 'ok' : 'err');
+    if (S.sync === 'ok') { toast('連線成功'); setTimeout(() => { S.tab = 'shelf'; render(); }, 900); }
+  } catch (err) { setSync('err', err.message); show(err.message, 'err'); }
 }
 
 /* ------------------------------------------------------------ 外觀、禁止縮放、啟動 */
