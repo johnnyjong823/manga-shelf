@@ -1,0 +1,4 @@
+# 收藏資料只放私人 repo（manga-shelf-data），不進這個公開 repo
+data-seed/
+*.json.bak
+.omc/

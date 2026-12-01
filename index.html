@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15161a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="漫畫櫃">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<title>漫畫櫃</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 只取品牌字用到的幾個字，檔案很小 -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&text=%E6%BC%AB%E7%95%AB%E6%AB%83&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <div>
+    <header class="top" id="top">
+      <div class="brand"><span class="stamp">漫</span>漫畫櫃</div>
+      <div class="spacer"></div>
+      <button class="sync" id="sync" data-s="idle" aria-live="polite"><i></i><span>未連線</span></button>
+    </header>
+    <main id="view"></main>
+  </div>
+</div>
+<nav class="tabbar" id="tabbar"></nav>
+<button class="fab" id="fab" aria-label="新增漫畫">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+<div id="layers"></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="app.js?v=1"></script>
+</body>
+</html>
