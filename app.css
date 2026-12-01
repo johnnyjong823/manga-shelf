@@ -296,14 +296,127 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 28px)}
   background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;max-width:calc(100vw - 32px);transition:opacity .2s,transform .2s;box-shadow:var(--shadow)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
+/* ---------- 鍵盤焦點：只在用鍵盤時出現 ---------- */
+:focus{outline:none}
+:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}
+.card:focus-visible,.lrow:focus-visible{outline:none}
+.card:focus-visible .cover{outline:3px solid var(--accent);outline-offset:3px}
+.lrow:focus-visible{box-shadow:inset 0 0 0 2.5px var(--accent)}
+.searchbox:focus-within{border-color:var(--ink-3)}
+.searchbox input:focus-visible,.field :focus-visible,.input:focus-visible{outline:none}
+
+/* ---------- 提示列（可復原） ---------- */
+.toast.act.on{pointer-events:auto}
+.toast.act{display:flex;align-items:center;gap:14px;padding:8px 8px 8px 16px}
+.toast button{flex:none;height:32px;padding:0 12px;border-radius:9px;font-weight:800;font-size:13.5px;color:var(--accent);background:color-mix(in srgb,var(--paper) 14%,transparent)}
+
+/* ---------- 連線提示 ---------- */
+.banner{display:flex;align-items:center;gap:10px;margin:8px 0 6px;padding:9px 10px 9px 14px;border-radius:12px;background:var(--warn-soft);color:var(--warn);font-size:13.5px;font-weight:600}
+.banner i{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
+.banner span{flex:1;min-width:0}
+.banner button{flex:none;height:32px;padding:0 12px;border-radius:9px;background:var(--warn);color:#fff;font-weight:800;font-size:13px}
+.banner.err{background:var(--accent-soft);color:var(--accent)}
+.banner.err button{background:var(--accent);color:var(--accent-ink)}
+
+/* ---------- 排序選單、檢視切換 ---------- */
+.searchbox .sort{position:relative}
+.searchbox .sort select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font-size:16px}
+.viewbtn{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--paper-2);color:var(--ink-2)}
+.desk-k{display:none}
+.desk-i{display:none}
+.deskflex{display:none!important}
+
+/* ---------- 想買卡片、分段標題 ---------- */
+.prog.want{justify-content:space-between;font-weight:600}
+.prog.want span:first-child{color:var(--ink-3)}
+.shelf-sec+.shelf-sec{margin-top:26px}
+.sec-h{display:flex;align-items:center;gap:8px;margin:4px 0 12px;font-size:16px;font-weight:800}
+.sec-h i{width:10px;height:10px;border-radius:3px}
+.sec-h em{font-style:normal;font-size:13px;color:var(--ink-3);font-weight:600}
+
+/* ---------- 清單檢視 ---------- */
+.ltable{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.lrow{display:grid;grid-template-columns:38px minmax(0,1fr) 92px;align-items:center;gap:12px;width:100%;padding:8px 12px;text-align:left;font-size:13.5px}
+.lrow+.lrow{border-top:1px solid var(--line)}
+.lrow .c-st,.lrow .c-miss,.lrow .c-sp,.lrow .c-buy,.lrow .c-up{display:none}
+.lhead{display:none}
+.lc .cover{width:38px;border-radius:3px 5px 5px 3px;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.lc .ph{font-size:9px;padding:3px}
+.ln{min-width:0;display:flex;flex-direction:column;gap:1px}
+.ln b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln small{font-weight:600;color:var(--accent);font-size:12px}
+.ln em{font-style:normal;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}
+.lp .bar{flex:1}
+.c-miss .ok{color:var(--good);font-weight:700}
+
+/* ---------- 行情：來源篩選、低於上限、走勢 ---------- */
+.psrc{margin:0 -16px 18px}
+.pitem.deal{border-color:color-mix(in srgb,var(--good) 55%,var(--line));box-shadow:inset 3px 0 0 var(--good)}
+.pitem.dim{opacity:.5}
+.spark{flex:none;display:flex;flex-direction:column;align-items:center;gap:0;color:var(--ink-3)}
+.spark small{font-size:10.5px;font-weight:700;line-height:1}
+.spark.down{color:var(--good)}
+.spark.up{color:var(--accent)}
+
+/* ---------- 作品詳細補充 ---------- */
+.hero-facts{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--ink-3)}
+.hero-facts b{color:var(--ink-2);font-weight:700}
+
+/* ---------- 側欄洞察 ---------- */
+.side-box h5{margin:0 0 8px;font-size:12px;color:var(--ink-3);font-weight:700;letter-spacing:.06em}
+.dist{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px}
+.dist i{display:block;min-width:4px}
+.dist-legend{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin-top:8px;font-size:12px;color:var(--ink-2)}
+.dist-legend span{display:flex;align-items:center;gap:5px}
+.dist-legend i{width:8px;height:8px;border-radius:2px;flex:none}
+.dist-legend b{margin-left:auto;font-weight:700;color:var(--ink)}
+.near{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border-radius:9px;text-align:left;font-size:13px}
+.near:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.near span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.near em{flex:none;font-style:normal;font-size:11.5px;font-weight:700;color:var(--warn)}
+
+/* ---------- 載入骨架 ---------- */
+.card.sk{pointer-events:none}
+.sk-b,.sk-l{background:linear-gradient(90deg,var(--paper-2) 30%,color-mix(in srgb,var(--paper-2) 50%,var(--card)) 50%,var(--paper-2) 70%);background-size:300% 100%;animation:shimmer 1.4s infinite linear}
+.sk-b{box-shadow:none}
+.sk-l{height:11px;border-radius:5px;margin-top:2px}
+.sk-l.short{width:55%}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+
 /* =========================================================
    桌面版 ≥ 960px：左側欄（品牌、導覽、統計、篩選）＋主區大網格＋右側抽屜
    ========================================================= */
 @media (min-width:960px){
+  /* --side：側欄寬；--gut：主區左右留白（.tools 吸頂列用負邊距貼齊）；--content-max：主區內容上限，超過就置中 */
+  :root{--side:236px; --gut:24px; --content-max:1680px}
   body{font-size:15px}
+  /* 桌面可以反白複製文字（書名、備註、購買紀錄）；按鈕類維持不可選 */
+  body{-webkit-user-select:text;user-select:text}
+  button,.vols,.chips,.side nav,.seg{-webkit-user-select:none;user-select:none}
+  .desk-k{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);font:600 12px/1 ui-monospace,monospace;color:var(--ink-3)}
+  .searchbox:focus-within .desk-k{display:none}
+  .desk-i{display:inline}
+  .deskflex{display:grid!important}
+  .side-box{display:flex;flex-direction:column}
+  /* 清單檢視：完整表格 */
+  .lrow{grid-template-columns:38px minmax(160px,1.6fr) 92px minmax(120px,180px) minmax(110px,1fr) 84px 96px 56px;gap:14px;padding:8px 16px}
+  .lrow .c-st,.lrow .c-miss,.lrow .c-sp,.lrow .c-buy,.lrow .c-up{display:block}
+  .lrow .c-sp,.lrow .c-up{text-align:right}
+  .lrow:not(.lhead):hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+  .lrow .c-miss{font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lrow .c-buy,.lrow .c-up{font-size:12.5px;color:var(--ink-3)}
+  .ln em.mob{display:none}
+  .lhead{display:grid;background:var(--paper-2);padding-top:9px;padding-bottom:9px;font-size:12px;font-weight:700;color:var(--ink-3)}
+  .lhead button{text-align:left;font-weight:700;color:var(--ink-3)}
+  .lhead button:hover,.lhead button[aria-sort]{color:var(--ink)}
+  .lhead .c-sp,.lhead .c-up{text-align:right}
+  .ltable{overflow:clip}
+  .psrc{margin:0 0 14px;flex-wrap:wrap}
+  .pitem.deal{box-shadow:inset 3px 0 0 var(--good)}
   .top{display:none}
   .tabbar,.fab{display:none}
-  .shell{display:grid;grid-template-columns:272px 1fr;min-height:100dvh}
+  .shell{display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:100dvh}
   .side{display:flex;flex-direction:column;gap:18px;position:sticky;top:0;height:100dvh;padding:26px 20px;border-right:1px solid var(--line);
     background:var(--paper-2);overflow-y:auto}
   .side .brand{font-size:22px}
@@ -319,14 +432,17 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 28px)}
   .side-stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
   .side-stats b{display:block;font-size:20px;font-weight:800}
   .side-stats span{font-size:12px;color:var(--ink-3)}
-  main#view{padding:28px 36px 60px;max-width:1500px;width:100%}
+  main#view{padding:28px var(--gut) 60px;max-width:var(--content-max);width:100%;margin:0 auto}
   .page-title{font-size:28px;margin-top:0}
   .stats{display:none}
-  .tools{top:0;margin:0 -36px;padding:14px 36px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .searchbox{width:340px}
-  .chips{margin:0;padding:0;flex:1;flex-wrap:wrap;overflow:visible}
+  .tools{top:0;margin:0 calc(var(--gut) * -1);padding:14px var(--gut);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .searchbox{flex:1 1 auto;max-width:520px}
+  /* 窄桌面：篩選按鈕自成一列，不要擠成兩行半 */
+  .chips{margin:0;padding:0;flex:1 1 100%;flex-wrap:wrap;overflow:visible}
   .chip:hover{border-color:var(--ink-3)}
-  .grid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:24px 20px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:22px 16px}
+  .side{padding:26px 16px}
+  .side-stats div{padding:10px}
   .card{cursor:pointer}
   .card .cover{transition:transform .2s,box-shadow .2s}
   .card:hover .cover{transform:translateY(-4px) rotate(-.6deg);box-shadow:0 14px 28px rgba(40,30,10,.22)}
@@ -339,8 +455,28 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 28px)}
   .grab::before{display:none}
   .hero .cover{width:132px}
   .toast{bottom:28px}
-  .prices-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:4px 20px}
-  .settings-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:0 16px;align-items:start}
+  /* 行情：同一部作品的各項排成多欄，避免只有一部時擠在左邊一窄條 */
+  .pgroup{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:8px 16px;align-items:start}
+  .pgroup-h{grid-column:1/-1;margin-bottom:0}
+  .pitem+.pitem{margin-top:0}
+  /* 設定：固定兩欄、整體不超過 1100px，太寬時卡片內文字行過長不好讀 */
+  .settings-wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start;max-width:1100px}
+}
+/* 大螢幕：側欄、間距、封面都放大一點 */
+@media (min-width:1280px){
+  :root{--side:272px; --gut:36px}
+  .tools .searchbox{flex:none;width:430px}
+  .tools .chips{flex:1 1 0}
+  /* 作品抽屜加寬成兩欄：左集數＋行情、右資料 */
+  .sheet[data-kind="series"]{width:min(900px,64vw)}
+  .sd-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 28px;align-items:start}
+  .side{padding:26px 20px}
+  .side-stats div{padding:10px 12px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 20px}
+}
+@media (min-width:1800px){
+  :root{--gut:48px; --content-max:1840px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(164px,1fr))}
 }
 @media (min-width:600px) and (max-width:959px){
   .grid{grid-template-columns:repeat(4,minmax(0,1fr))}

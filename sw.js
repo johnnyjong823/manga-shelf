@@ -1,5 +1,5 @@
 /* 離線快取：程式檔「先網路後快取」（更新馬上生效），封面「先快取」。GitHub API 不快取。 */
-const VER = 'ms-v1';
+const VER = 'ms-v4';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VER).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
