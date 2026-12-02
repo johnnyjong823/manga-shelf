@@ -78,8 +78,58 @@ function rangeText(nums, maxSeg = 5) {
   return seg.length > maxSeg ? `${txt}…` : txt;
 }
 
+/* ---- 購買明細
+   s.buys = [{ id, date:'YYYY-MM-DD'|null, vols:[集], xs:[相關書名], cost:整筆總價|null, per:{集或'x:書名': 單價}|null, src, note }]
+   一筆＝一次購買，可以是一本、幾本或整套。per 有值＝每本各有價錢（整筆＝加總）；沒有 per＝只知道整筆總價，每本顯示均攤。
+   s.spent（花費）／s.buyDate（最近購買日）由明細算出來，留著給書櫃排序和統計用 */
+const buysOf = (s) => s.buys || [];
+const buyN = (b) => (b.vols?.length || 0) + (b.xs?.length || 0);
+const buyKeys = (b) => [...(b.vols || []), ...(b.xs || []).map((x) => 'x:' + x)];
+function buyCost(b) {
+  if (!b.per) return b.cost ?? null;
+  const xs = buyKeys(b).map((k) => b.per[k]).filter((x) => x != null && x !== '');
+  return xs.length ? xs.reduce((a, x) => a + Number(x), 0) : null;
+}
+// 這一本在這筆裡算多少：{ p, avg }，avg＝整筆總價均攤出來的
+function itemCost(b, key) {
+  if (b.per) { const p = b.per[key]; return p == null || p === '' ? null : { p: Number(p) }; }
+  const c = buyCost(b); const n = buyN(b);
+  if (c == null || !n) return null;
+  return n === 1 ? { p: c } : { p: c / n, avg: true };
+}
+const byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999');
+function syncBuys(s) {
+  if (!s.buys) return;
+  const cs = s.buys.map(buyCost).filter((x) => x != null);
+  s.spent = cs.length ? cs.reduce((a, x) => a + x, 0) : null;
+  const ds = s.buys.map((b) => b.date).filter(Boolean).sort();
+  s.buyDate = ds.length ? ds[ds.length - 1] : null;
+}
+// 每一集對應的購買（同一集買過兩次，以後買的為準）
+function volBuyMap(s) {
+  const m = new Map();
+  for (const b of [...buysOf(s)].sort(byDate)) { for (const v of b.vols || []) m.set(v, b); for (const x of b.xs || []) m.set('x:' + x, b); }
+  return m;
+}
+// 已收（含相關書）卻沒有購買紀錄的
+function unrecorded(s) {
+  const m = volBuyMap(s);
+  return { vols: (s.owned || []).filter((v) => !m.has(v)).sort((a, b) => a - b), xs: (s.extras || []).filter((x) => x.owned && !m.has('x:' + x.name)).map((x) => x.name) };
+}
+const fmtDate = (d) => (d ? d.replace(/-/g, '/') : '日期不明');
+const moneyR = (n) => money(n == null ? n : Math.round(n));
+function buyLabel(s, b) {
+  const v = [...(b.vols || [])].sort((p, q) => p - q);
+  const parts = [];
+  if (v.length) parts.push(s.total > 1 && v.length === s.total ? `全套 1–${s.total} 集` : `第 ${rangeText(v, 6)} 集`);
+  if (b.xs?.length) parts.push(b.xs.join('、'));
+  return parts.join('＋') || '（沒有選集數）';
+}
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
 const I = {
   shelf: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16.2 5.2l3.8-1 3 15.4-3.8 1z" transform="translate(-1.5 0)"/></svg>',
+  receipt: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18l-2.3-1.6L14.3 21 12 19.4 9.7 21l-2.4-1.6L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
   chart: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg>',
   gear: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   search: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -314,7 +364,7 @@ function nearlyDone(n = 3) {
 function render() {
   renderNav();
   const v = $('#view');
-  const page = S.tab === 'shelf' ? shelfHTML() : S.tab === 'prices' ? pricesHTML() : settingsHTML();
+  const page = S.tab === 'shelf' ? shelfHTML() : S.tab === 'ledger' ? ledgerHTML() : S.tab === 'prices' ? pricesHTML() : settingsHTML();
   v.innerHTML = `<div id="banner">${bannerHTML()}</div>${page}`;
   $('#fab').hidden = S.tab !== 'shelf' || !S.lib;
   // 卡片浮起動畫只在資料第一次出現時播；之後每次重畫（打字搜尋、點集數）都不要整片閃
@@ -326,7 +376,7 @@ function unseenNew() {
   return Object.values(S.prices.items).reduce((a, p) => a + (p.new || 0), 0);
 }
 function renderNav() {
-  const tabs = [['shelf', '書櫃', I.shelf], ['prices', '行情', I.chart], ['settings', '設定', I.gear]];
+  const tabs = [['shelf', '書櫃', I.shelf], ['ledger', '明細', I.receipt], ['prices', '行情', I.chart], ['settings', '設定', I.gear]];
   const n = unseenNew();
   updateBadge(n);
   $('#tabbar').innerHTML = tabs.map(([k, t, ic]) =>
@@ -766,7 +816,7 @@ function seriesBody(s) {
     lt.twNext ? `下一集 ${esc(lt.twNext)}` : '',
     nvs.length ? `<span class="newt">新刊 ${rangeText(nvs, 3)} 還沒買</span>` : '',
   ].filter(Boolean).join('<i>・</i>')}<small class="chk">${chk ? `${esc(chk)} 檢查・家裡電腦每週一自動查新刊` : ''}</small></p>` : '';
-  const log = s.log?.length ? `<div class="section"><h4>購買紀錄</h4><ul class="log">${s.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
+  const log = s.log?.length ? `<div class="section"><h4>舊購買紀錄</h4><ul class="log">${s.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
   const miss = missingVols(s);
   const nv = nextVol(s);
   const facts = [
@@ -814,13 +864,13 @@ function seriesBody(s) {
   </div>
   </div><div>
 
+  ${buysHTML(s)}
+
   <div class="section"><h4>資料</h4>
     <div class="fields">
       <div class="field"><label>書名</label><input data-f="title" value="${esc(s.title)}"></div>
       <div class="field"><label>搜尋用名稱</label><input data-f="keyword" value="${esc(s.keyword || '')}" placeholder="${esc(s.title)}"></div>
       <div class="field"><label>全套定價</label><input data-f="listPrice" type="number" inputmode="numeric" value="${s.listPrice ?? ''}" placeholder="—"></div>
-      <div class="field"><label>已花費</label><input data-f="spent" type="number" inputmode="numeric" value="${s.spent ?? ''}" placeholder="—"></div>
-      <div class="field"><label>購買日</label><input data-f="buyDate" type="date" value="${esc(s.buyDate || '')}"></div>
       <div class="field col"><label>備註</label><textarea data-f="note" rows="2" placeholder="在哪買、缺哪集…">${esc(s.note || '')}</textarea></div>
     </div>
   </div>
@@ -831,6 +881,207 @@ function seriesBody(s) {
     <button class="btn danger" data-act="delseries">刪除這部</button>
   </div>`;
 }
+/* ------------------------------------------------------------ 購買明細（作品頁） */
+function buysHTML(s) {
+  const bs = [...buysOf(s)].sort(byDate).reverse();
+  const nr = unrecorded(s); const nrN = nr.vols.length + nr.xs.length;
+  const fill = nrN ? `<div class="buy-miss"><span>${[nr.vols.length ? `第 ${rangeText(nr.vols, 4)} 集` : '', nr.xs.join('、')].filter(Boolean).join('、')} 已收，還沒有購買紀錄</span>
+    <button class="minibtn acc" data-act="buyfill">補記</button></div>` : '';
+  if (!bs.length) {
+    return `<div class="section"><h4>購買明細<button class="act" data-act="addbuy">＋ 記一筆</button></h4>${fill}
+      <p class="hint" style="margin-top:${fill ? 8 : 0}px">記下哪天買了哪幾集、花多少。整套買的填總價就好，之後也可以改成每本各自的價錢。</p></div>`;
+  }
+  const total = bs.map(buyCost).filter((x) => x != null).reduce((a, x) => a + x, 0);
+  const mode = S.buyView || 'batch';
+  let list;
+  if (mode === 'batch') {
+    list = bs.map((b) => {
+      const c = buyCost(b); const n = buyN(b);
+      const sub = b.per ? '各本單價' : n > 1 && c != null ? `每本約 ${moneyR(c / n)}` : '';
+      return `<button class="buy" data-bid="${b.id}"><span class="bd num">${fmtDate(b.date)}</span>
+        <span class="bm"><b>${esc(buyLabel(s, b))}</b>${n > 1 ? `<em class="num">${n} 本</em>` : ''}<small>${[b.src, b.note].filter(Boolean).map(esc).join('・')}</small></span>
+        <span class="bp num"><b>${c == null ? '—' : money(c)}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    }).join('');
+  } else {
+    const m = volBuyMap(s);
+    const vs = [...new Set([...(s.owned || []), ...orderedVols(s), ...[...m.keys()].filter((k) => typeof k === 'number')])].sort((a, b) => a - b);
+    const xs = [...new Set([...(s.extras || []).filter((x) => x.owned || x.ordered).map((x) => x.name), ...[...m.keys()].filter((k) => typeof k === 'string').map((k) => k.slice(2))])];
+    const row = (key, label) => {
+      const b = m.get(key); const ic = b && itemCost(b, key);
+      return `<button class="vrow ${b ? '' : 'none'}" data-vrow="${esc(String(key))}"><span class="vn num">${esc(label)}</span>
+        <span class="vd num">${b ? fmtDate(b.date) : '—'}</span><span class="vs">${b ? esc(b.src || '') : ''}</span>
+        <span class="vp num">${!b ? '<em>沒紀錄</em>' : ic ? `${ic.avg ? '<i title="整筆均攤">≈</i>' : ''}${moneyR(ic.p)}` : '—'}</span></button>`;
+    };
+    list = `<div class="vtable">${vs.map((v) => row(v, `第 ${v} 集`)).join('')}${xs.map((x) => row('x:' + x, x)).join('')}</div>
+      <p class="hint">≈ 是整套／整批總價平均分到每本；點一列可以改成每本各自的價錢。</p>`;
+  }
+  return `<div class="section"><h4>購買明細<em class="h-cnt num">${bs.length} 筆・${money(total)}</em><button class="act" data-act="addbuy">＋ 記一筆</button></h4>
+    <div class="seg bseg">${[['batch', '依購買'], ['vol', '依每本']].map(([k, t]) => `<button data-bview="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>
+    ${fill}<div class="buys">${list}</div></div>`;
+}
+
+/* 記一筆／編輯購買：選集數（可長按拖曳）、整筆總價或每本單價、日期、來源、備註 */
+function openBuyEditor(s, bid, preset = {}) {
+  const b = bid ? buysOf(s).find((x) => x.id === bid) : null;
+  const st = b
+    ? { date: b.date || '', vols: new Set(b.vols || []), xs: new Set(b.xs || []), mode: b.per ? 'per' : 'total', cost: b.cost ?? '', per: { ...(b.per || {}) }, src: b.src || '', note: b.note || '', mark: true, focus: preset.focus, pick: !buyN(b) }
+    : { date: preset.date ?? today(), vols: new Set(preset.vols || []), xs: new Set(preset.xs || []), mode: 'total', cost: '', per: {}, src: '', note: '', mark: true,
+      pick: !(preset.vols?.length || preset.xs?.length) };   // 已經知道是哪幾本（編輯、補記）就先收起集數格，費用不會被擠到很下面
+  const el = openSheet({ title: b ? '編輯購買紀錄' : '記一筆購買', kind: 'buy', tall: true, data: { id: s.id, bid: b ? b.id : '' }, body: '',
+    foot: `${b ? '<button class="btn danger" data-act="buydel">刪除這筆</button>' : ''}<button class="btn primary grow" data-act="buysave">儲存</button>` });
+  el._st = st; el._s = s;
+  drawBuy(el);
+  if (st.focus != null) setTimeout(() => $(`[data-bp="${CSS.escape(String(st.focus))}"]`, el)?.focus(), 360);
+}
+function buySum(st) {
+  if (st.mode === 'total') return st.cost === '' || st.cost == null ? null : Number(st.cost);
+  const ks = [...st.vols].map(String).concat([...st.xs].map((x) => 'x:' + x));
+  const xs = ks.map((k) => st.per[k]).filter((x) => x != null && x !== '');
+  return xs.length ? xs.reduce((a, x) => a + Number(x), 0) : null;
+}
+function buySumText(st) {
+  const n = st.vols.size + st.xs.size; const c = buySum(st);
+  if (st.mode === 'per') return c == null ? '合計 —' : `合計 <b class="num">${money(c)}</b>（${n} 本）`;
+  return c == null || !n ? `共 ${n} 本` : `${n} 本・每本約 <b class="num">${moneyR(c / n)}</b>`;
+}
+function drawBuy(el) {
+  const s = el._s; const st = el._st; const body = $('.sheet-body', el); const y = body.scrollTop;
+  const other = volBuyMap(s); const bid = el.dataset.bid;
+  const max = Math.max(s.total || 0, ...st.vols, 0);
+  const chips = Array.from({ length: max }, (_, i) => i + 1).map((v) => {
+    const ob = other.get(v); const elsewhere = ob && ob.id !== bid;
+    return `<button class="vol num ${st.vols.has(v) ? 'own' : ''} ${elsewhere ? 'rec' : ''}" data-bvol="${v}" title="${elsewhere ? `已記在 ${fmtDate(ob.date)} 那筆` : ''}">${v}</button>`;
+  }).join('');
+  const xs = (s.extras || []).map((x) => `<button class="chip" data-bx="${esc(x.name)}" aria-pressed="${st.xs.has(x.name)}">${esc(x.name)}</button>`).join('');
+  const srcs = [...new Set(allSeries().flatMap((x) => buysOf(x).map((b) => b.src)).filter(Boolean))].slice(0, 40);
+  const keys = [...st.vols].sort((a, b) => a - b).map((v) => [String(v), `第 ${v} 集`]).concat([...st.xs].map((x) => ['x:' + x, x]));
+  const perList = keys.map(([k, t]) => `<div class="field"><label>${esc(t)}</label><input data-bp="${esc(k)}" type="number" inputmode="numeric" value="${esc(st.per[k] ?? '')}" placeholder="—"></div>`).join('');
+  const newOwn = [...st.vols].filter((v) => volState(s, v) === 'none').length + [...st.xs].filter((x) => !(s.extras || []).find((e) => e.name === x)?.owned).length;
+  body.innerHTML = `
+    <div class="buy-head">${coverHTML(s)}</div><b>${esc(s.title)}</b></div>
+    <div class="fields">
+      <div class="field"><label>購買日</label><input data-b="date" type="date" value="${esc(st.date)}"></div>
+      <div class="field"><label>來源</label><input data-b="src" list="buy-src" value="${esc(st.src)}" placeholder="露爸、博客來、蝦皮、FB 社團…"></div>
+    </div><datalist id="buy-src">${srcs.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="section"><h4>買了哪幾本<em class="h-cnt num">已選 ${st.vols.size + st.xs.size} 本</em></h4>
+      ${!st.pick ? `<button class="bpicked" data-act="bpick"><b>${esc(buyLabel(s, { vols: [...st.vols], xs: [...st.xs] }))}</b><span>改選集數</span></button>` : `
+      ${max ? `<div class="vols">${chips}</div>` : '<p class="hint">這部還沒設定集數，先回作品頁用＋設定。</p>'}
+      ${xs ? `<div class="bxs">${xs}</div>` : ''}
+      <div class="vol-acts"><p class="hint"><span class="mob-i">長按後拖曳可一次選一段</span><span class="desk-i">Shift＋點可一次選一段</span>；有底線的集數已記在別筆</p>
+        <button class="minibtn" data-act="bunrec">已收沒紀錄的</button><button class="minibtn" data-act="ball">全選</button><button class="minibtn" data-act="bnone">清除</button></div>`}
+    </div>
+    <div class="section"><h4>費用</h4>
+      <div class="seg">${[['total', '整筆總價'], ['per', '每本單價']].map(([k, t]) => `<button data-bmode="${k}" aria-pressed="${st.mode === k}">${t}</button>`).join('')}</div>
+      ${st.mode === 'total'
+        ? `<div class="fields" style="margin-top:10px"><div class="field"><label>總價</label><input data-b="cost" type="number" inputmode="numeric" value="${esc(st.cost ?? '')}" placeholder="含運費，送的填 0"></div></div>`
+        : keys.length ? `<div class="fields perlist" style="margin-top:10px">${perList}</div>
+          <div class="row fillrow"><input class="input" data-b="fill" type="number" inputmode="numeric" placeholder="同一個價錢"><button class="minibtn" data-act="bfill">全部填入</button></div>`
+          : '<p class="hint">先在上面選集數。</p>'}
+      <p class="hint bsum">${buySumText(st)}</p>
+    </div>
+    <div class="fields"><div class="field col"><label>備註</label><textarea data-b="note" rows="2" placeholder="書況、有無章釘、合購…">${esc(st.note)}</textarea></div></div>
+    ${newOwn ? `<label class="chk"><input type="checkbox" data-b="mark" ${st.mark ? 'checked' : ''}><span>儲存時把其中 ${newOwn} 本未收集的標成已收集</span></label>` : ''}`;
+  body.scrollTop = y;
+}
+function saveBuy(el) {
+  const s = findSeries(el.dataset.id) || el._s; const st = el._st;
+  const vols = [...st.vols].sort((a, b) => a - b); const xs = [...st.xs];
+  if (!vols.length && !xs.length) { toast('先選買了哪幾本'); return; }
+  const num = (x) => (x === '' || x == null || Number.isNaN(Number(x)) ? null : Number(x));
+  const rec = { id: el.dataset.bid || uid('b-'), date: st.date || null, vols, ...(xs.length ? { xs } : {}), cost: null, per: null, src: st.src.trim(), note: st.note.trim() };
+  if (st.mode === 'per') { rec.per = {}; for (const k of buyKeys(rec)) rec.per[k] = num(st.per[k]); }
+  else rec.cost = num(st.cost);
+  const before = snap(s);
+  s.buys = buysOf(s).filter((b) => b.id !== rec.id).concat(rec);
+  if (st.mark) {
+    const own = new Set(s.owned || []); const ord = new Set(s.ordered || []);
+    for (const v of vols) if (!own.has(v) && !ord.has(v)) own.add(v);
+    s.owned = [...own].sort((a, b) => a - b);
+    if (vols.length && Math.max(...vols) > (s.total || 0)) s.total = Math.max(...vols);
+    for (const x of s.extras || []) if (xs.includes(x.name) && !x.owned && !x.ordered) x.owned = true;
+  }
+  syncBuys(s); autoStatus(s); save(s, '購買明細');
+  closeTop(); refreshOpenSheet(); render();
+  undoable(`已記下 ${buyLabel(s, rec)}${buyCost(rec) != null ? ` ${money(buyCost(rec))}` : ''}`, before);
+}
+
+/* ------------------------------------------------------------ 明細頁：所有購買，依月份 */
+function ledgerRows() {
+  return allSeries().flatMap((s) => buysOf(s).map((b) => ({ s, b, c: buyCost(b), n: buyN(b) })));
+}
+function ledgerHTML() {
+  if (!S.lib) return loadingFirst() ? skeletonHTML() : `<h1 class="page-title">購買明細</h1>${onboardHTML()}`;
+  const all = ledgerRows();
+  const years = [...new Set(all.map((r) => r.b.date?.slice(0, 4) || '不明'))].sort((a, b) => (a === '不明') - (b === '不明') || b.localeCompare(a));   // 日期不明放最後
+  if (S.ly && S.ly !== 'all' && S.ly !== 'norec' && !years.includes(S.ly)) S.ly = 'all';
+  const norecN = allSeries().filter((s) => { const u = unrecorded(s); return u.vols.length + u.xs.length; }).length;
+  const chips = [['all', '全部'], ...years.map((y) => [y, y === '不明' ? '日期不明' : y]), ...(norecN ? [['norec', '缺紀錄']] : [])];
+  const ly = S.ly || 'all';
+  return `<h1 class="page-title">購買明細</h1><p class="page-sub">每一筆購買：哪天、買了哪幾本、花多少；點一列打開作品</p>
+    <div class="tools">
+      <label class="searchbox">${I.search}<input id="lq" type="search" placeholder="搜尋書名、來源、備註" value="${esc(S.lq || '')}" autocomplete="off" enterkeyhint="search">
+        <button class="viewbtn" data-act="lview" aria-label="${S.lview === 'vol' ? '改成依購買' : '改成依每本'}" title="${S.lview === 'vol' ? '改成依購買' : '改成依每本'}">${S.lview === 'vol' ? I.list : I.grid}</button></label>
+      <div class="chips" role="toolbar">${chips.map(([k, t]) => `<button class="chip" data-ly="${k}" aria-pressed="${ly === k}">${t}${k === 'norec' ? `<em class="num">${norecN}</em>` : ''}</button>`).join('')}</div>
+    </div>
+    <div id="ledgerwrap">${ledgerBody()}</div>`;
+}
+function ledgerBody() {
+  const ly = S.ly || 'all';
+  if (ly === 'norec') {
+    const list = allSeries().map((s) => ({ s, u: unrecorded(s) })).filter(({ u }) => u.vols.length + u.xs.length)
+      .sort((a, b) => a.s.title.localeCompare(b.s.title, 'zh-Hant'));
+    return `<p class="hint" style="margin:0 2px 10px">這些作品有標成已收集、但還沒有購買紀錄的集數，點了進作品頁按「補記」。</p>
+      <div class="ledger">${list.map(({ s, u }) => `<button class="lg" data-open="${s.id}"><span class="lc">${coverHTML(s)}</div></span>
+      <span class="lm"><b>${esc(s.title)}</b><small>${[u.vols.length ? `第 ${rangeText(u.vols, 4)} 集` : '', u.xs.join('、')].filter(Boolean).join('、')}</small></span>
+      <span class="lgp num"><b>${u.vols.length + u.xs.length}</b><small>本</small></span></button>`).join('')}</div>`;
+  }
+  const q = (S.lq || '').trim().toLowerCase();
+  let rows = ledgerRows().filter((r) => ly === 'all' || (r.b.date?.slice(0, 4) || '不明') === ly);
+  if (q) rows = rows.filter((r) => [r.s.title, r.s.keyword, r.b.src, r.b.note, ...(r.b.xs || [])].some((x) => (x || '').toLowerCase().includes(q)));
+  rows.sort((a, b) => (b.b.date || '').localeCompare(a.b.date || '') || a.s.title.localeCompare(b.s.title, 'zh-Hant'));
+  if (!rows.length) return `<div class="empty"><b>🧾</b>${ledgerRows().length ? '沒有符合的購買紀錄' : '還沒有購買紀錄，到作品頁按「＋ 記一筆」'}</div>`;
+  const known = rows.filter((r) => r.c != null);
+  const sum = known.reduce((a, r) => a + r.c, 0); const items = rows.reduce((a, r) => a + r.n, 0);
+  const knownItems = known.reduce((a, r) => a + r.n, 0);
+  const head = `<div class="stats lstats">
+      <div class="stat"><b class="num">${money(sum)}</b><span>合計</span></div>
+      <div class="stat"><b class="num">${items.toLocaleString()}<small>本</small></b><span>${rows.length} 筆購買</span></div>
+      <div class="stat"><b class="num">${knownItems ? moneyR(sum / knownItems) : '—'}</b><span>平均每本</span></div>
+    </div><div class="lacts"><button class="minibtn" data-act="csv">下載 CSV（每本一列）</button></div>`;
+  const groups = new Map();
+  for (const r of rows) { const k = r.b.date?.slice(0, 7) || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const vol = S.lview === 'vol';
+  const body = [...groups].map(([k, rs]) => {
+    const sub = rs.filter((r) => r.c != null).reduce((a, r) => a + r.c, 0);
+    const title = k ? `${k.slice(0, 4)} 年 ${+k.slice(5)} 月` : '日期不明';
+    const items2 = vol ? rs.flatMap((r) => buyKeys(r.b).map((key) => ({ r, key }))) : null;
+    const lines = vol
+      ? items2.map(({ r, key }) => { const ic = itemCost(r.b, key);
+        return `<button class="lg slim" data-open="${r.s.id}"><span class="ld num">${r.b.date ? +r.b.date.slice(8) : ''}</span>
+          <span class="lm"><b>${esc(r.s.title)}</b><small>${typeof key === 'number' ? `第 ${key} 集` : esc(key.slice(2))}${r.b.src ? `・${esc(r.b.src)}` : ''}</small></span>
+          <span class="lgp num"><b>${ic ? `${ic.avg ? '≈' : ''}${moneyR(ic.p)}` : '—'}</b></span></button>`; }).join('')
+      : rs.map((r) => `<button class="lg" data-open="${r.s.id}"><span class="lc">${coverHTML(r.s)}</div></span>
+          <span class="lm"><b>${esc(r.s.title)}</b><small>${esc(buyLabel(r.s, r.b))}${r.n > 1 ? `（${r.n} 本）` : ''}${r.b.src ? `・${esc(r.b.src)}` : ''}</small>${r.b.note ? `<small class="ln2">${esc(r.b.note)}</small>` : ''}</span>
+          <span class="lgp num"><b>${r.c == null ? '—' : money(r.c)}</b><small>${r.b.date ? `${+r.b.date.slice(5, 7)}/${+r.b.date.slice(8)}` : ''}</small></span></button>`).join('');
+    return `<section class="lmonth"><h2 class="sec-h">${title}<em class="num">${money(sub)}</em></h2><div class="ledger">${lines}</div></section>`;
+  }).join('');
+  return head + body;
+}
+function exportCSV() {
+  const q = (x) => { const t = String(x ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const lines = [['書名', '集數', '購買日', '這本費用', '計價', '整筆總價', '整筆本數', '來源', '備註'].join(',')];
+  const rows = ledgerRows().sort((a, b) => byDate(a.b, b.b) || a.s.title.localeCompare(b.s.title, 'zh-Hant'));
+  for (const { s, b, c, n } of rows) {
+    for (const key of buyKeys(b)) {
+      const ic = itemCost(b, key);
+      lines.push([s.title, typeof key === 'number' ? key : key.slice(2), b.date || '', ic ? Math.round(ic.p * 100) / 100 : '', b.per ? '單本' : n > 1 ? '整筆均攤' : '單本', c ?? '', n, b.src || '', b.note || ''].map(q).join(','));
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
+  a.download = `漫畫購買明細-${today()}.csv`; a.click();
+}
+
 // 「下一集」：已收最大集數的下一集；已經收到最後一集但中間有缺 → 補最前面缺的；全收齊又還在連載 → 新出的一集（集數＋1）
 function nextVol(s) {
   const own = s.owned || []; const ord = new Set(orderedVols(s)); let max = own.length ? Math.max(...own) : 0;
@@ -879,6 +1130,7 @@ function openQuick(id) {
     <div class="qlist">
       ${orderedTotal(s) ? `<button class="btn block arrive-b" data-act="qarrive">${I.check}${arriveLabel(s)}</button>` : ''}
       ${nv ? `<button class="btn primary block" data-act="qnext">${I.plus}${nvLabel(nv)}</button>` : ''}
+      <button class="btn block" data-act="qbuy">記一筆購買</button>
       <button class="btn block" data-act="qopen">開啟作品頁</button>
       <button class="btn block" data-act="qwatch">加入行情搜尋</button>
     </div>` });
@@ -1085,6 +1337,20 @@ document.addEventListener('click', (e) => {
     if (act === 'sprev' || act === 'snext') { stepSeries(sheet, act === 'snext' ? 1 : -1); return; }
     if (act === 'nextvol') { markNext(s); return; }
     if (act === 'arrive') { arrive(s); return; }
+    if (act === 'addbuy') { openBuyEditor(s); return; }
+    if (act === 'buyfill') { const u = unrecorded(s); openBuyEditor(s, null, { vols: u.vols, xs: u.xs, date: '' }); return; }
+    const bv = t.closest('[data-bview]');
+    if (bv) { S.buyView = bv.dataset.bview; refreshOpenSheet(); return; }
+    const bb = t.closest('[data-bid]');
+    if (bb) { openBuyEditor(s, bb.dataset.bid); return; }
+    const vr = t.closest('[data-vrow]');
+    if (vr) {
+      const key = /^\d+$/.test(vr.dataset.vrow) ? +vr.dataset.vrow : vr.dataset.vrow;
+      const b = volBuyMap(s).get(key);
+      if (b) openBuyEditor(s, b.id, { focus: b.per ? key : null });
+      else openBuyEditor(s, null, typeof key === 'number' ? { vols: [key] } : { xs: [key.slice(2)] });
+      return;
+    }
     const br = t.closest('[data-brush]');
     if (br) { S.brush = br.dataset.brush; sheet.querySelectorAll('[data-brush]').forEach((b) => b.setAttribute('aria-pressed', b === br)); return; }
     const vol = t.closest('[data-vol]');
@@ -1138,11 +1404,57 @@ document.addEventListener('click', (e) => {
       closeTop(); render(); undoable(`已刪除「${before.title}」`, before, idx); return;
     }
   }
+  // ---- 記一筆／編輯購買
+  if (sheet?.dataset.kind === 'buy') {
+    const st = sheet._st; const s = sheet._s;
+    const bv = t.closest('[data-bvol]');
+    if (bv) {
+      const v = +bv.dataset.bvol; const on = !st.vols.has(v);
+      const from = e.shiftKey && sheet._lastC ? sheet._lastC : v;
+      for (let x = Math.min(from, v); x <= Math.max(from, v); x++) on ? st.vols.add(x) : st.vols.delete(x);
+      sheet._lastC = v; drawBuy(sheet); return;
+    }
+    const bx = t.closest('[data-bx]');
+    if (bx) { const n = bx.dataset.bx; st.xs.has(n) ? st.xs.delete(n) : st.xs.add(n); drawBuy(sheet); return; }
+    const bm = t.closest('[data-bmode]');
+    if (bm) {
+      const m = bm.dataset.bmode; if (m === st.mode) return;
+      const keys = [...st.vols].sort((a, b) => a - b).map(String).concat([...st.xs].map((x) => 'x:' + x));
+      if (m === 'per' && st.cost !== '' && st.cost != null && keys.length && keys.every((k) => st.per[k] == null || st.per[k] === '')) {
+        // 總價先平均分下去（餘數放第一本），合計不變，再一本本改
+        const c = Math.round(Number(st.cost)); const each = Math.floor(c / keys.length);
+        keys.forEach((k, i) => { st.per[k] = each + (i === 0 ? c - each * keys.length : 0); });
+      }
+      if (m === 'total') { const c = buySum(st); if (c != null) st.cost = c; }
+      st.mode = m; drawBuy(sheet); return;
+    }
+    if (act === 'bpick') { st.pick = true; drawBuy(sheet); return; }
+    if (act === 'ball') { for (let v = 1; v <= (s.total || 0); v++) st.vols.add(v); drawBuy(sheet); return; }
+    if (act === 'bnone') { st.vols.clear(); st.xs.clear(); drawBuy(sheet); return; }
+    if (act === 'bunrec') { const u = unrecorded(s); u.vols.forEach((v) => st.vols.add(v)); u.xs.forEach((x) => st.xs.add(x)); if (!u.vols.length && !u.xs.length) toast('已收的都有紀錄了'); drawBuy(sheet); return; }
+    if (act === 'bfill') {
+      const p = $('[data-b="fill"]', sheet).value; if (p === '') { toast('先輸入價錢'); return; }
+      [...st.vols].map(String).concat([...st.xs].map((x) => 'x:' + x)).forEach((k) => { st.per[k] = Number(p); }); drawBuy(sheet); return;
+    }
+    if (act === 'buysave') { saveBuy(sheet); return; }
+    if (act === 'buydel') {
+      const s2 = findSeries(sheet.dataset.id); if (!s2) return;
+      const before = snap(s2);
+      s2.buys = buysOf(s2).filter((b) => b.id !== sheet.dataset.bid); syncBuys(s2); save(s2, '刪除購買紀錄');
+      closeTop(); refreshOpenSheet(); render(); undoable('已刪除這筆購買紀錄', before); return;
+    }
+  }
+  // ---- 明細頁
+  const lyc = t.closest('[data-ly]');
+  if (lyc) { S.ly = lyc.dataset.ly; render(); return; }
+  if (act === 'lview') { S.lview = S.lview === 'vol' ? 'batch' : 'vol'; render(); return; }
+  if (act === 'csv') { exportCSV(); return; }
   // ---- 書櫃長按的快速動作
   if (sheet?.dataset.kind === 'quick') {
     const s = findSeries(sheet.dataset.id);
     if (s && act === 'qnext') { markNext(s); closeTop(); return; }
     if (s && act === 'qarrive') { arrive(s); closeTop(); return; }
+    if (s && act === 'qbuy') { closeThen(() => openBuyEditor(s)); return; }
     if (s && (act === 'qopen' || act === 'qwatch')) {
       closeThen(() => (act === 'qopen' ? openSeries(s.id) : openWatchComposer(s))); return;
     }
@@ -1214,7 +1526,16 @@ $('#sync').addEventListener('click', () => (S.dirty ? push() : pull()));
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'q') { S.q = t.value; $('#gridwrap').innerHTML = gridHTML(); return; }
+  if (t.id === 'lq') { S.lq = t.value; $('#ledgerwrap').innerHTML = ledgerBody(); return; }
   const sheet = t.closest('.sheet');
+  if (sheet?.dataset.kind === 'buy' && (t.dataset.b || t.dataset.bp)) {
+    const st = sheet._st;
+    if (t.dataset.bp) st.per[t.dataset.bp] = t.value;
+    else if (t.dataset.b === 'mark') st.mark = t.checked;
+    else if (t.dataset.b !== 'fill') st[t.dataset.b] = t.value;
+    const sum = $('.bsum', sheet); if (sum) sum.innerHTML = buySumText(st);
+    return;
+  }
   if (sheet?.dataset.kind === 'watch' && t.dataset.c) { sheet._st[t.dataset.c] = t.value; clearTimeout(sheet._t); sheet._t = setTimeout(() => updateComposerPreview(sheet), 250); }
   if (sheet?.dataset.kind === 'add' && t.dataset.a && t.dataset.a !== 'title') sheet._st[t.dataset.a] = t.dataset.a === 'finished' ? t.value === '1' : t.value;
 });
@@ -1239,7 +1560,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && top?.dataset.kind === 'series') { e.preventDefault(); stepSeries(top, e.key === 'ArrowRight' ? 1 : -1); }
 });
 // Shift＋點集數時不要順便反白一堆文字
-document.addEventListener('mousedown', (e) => { if (e.shiftKey && e.target.closest('[data-vol],[data-cvol]')) e.preventDefault(); });
+document.addEventListener('mousedown', (e) => { if (e.shiftKey && e.target.closest('[data-vol],[data-cvol],[data-bvol]')) e.preventDefault(); });
 
 document.addEventListener('change', (e) => {
   const t = e.target; const sheet = t.closest('.sheet');
@@ -1328,15 +1649,15 @@ function commitPaint() {
     refreshOpenSheet(); render();
     if (a !== b) undoable(`第 ${a}–${b} 集設為${STATE_T[state]}`, before);
   } else {
-    const st = sheet._st; const tracked = new Set((sheet._s.watch || []).map((w) => w.volume).filter(Boolean));
+    const st = sheet._st; const tracked = attr === 'cvol' ? new Set((sheet._s.watch || []).map((w) => w.volume).filter(Boolean)) : new Set();
     for (let x = a; x <= b; x++) if (!tracked.has(x)) state ? st.vols.add(x) : st.vols.delete(x);
-    sheet._lastC = to; drawComposer(sheet);
+    sheet._lastC = to; attr === 'bvol' ? drawBuy(sheet) : drawComposer(sheet);
   }
 }
 function cancelPaint() {   // 被系統打斷：不寫入，畫面還原
   const { sheet, attr } = paint; paint.active = false;
   sheet.querySelector('.vols')?.classList.remove('painting');
-  if (attr === 'vol') refreshOpenSheet(); else drawComposer(sheet);
+  if (attr === 'vol') refreshOpenSheet(); else if (attr === 'bvol') drawBuy(sheet); else drawComposer(sheet);
 }
 let ptrBusy = false;   // 下拉同步進行中：不要再接受第二次下拉
 function drawPtr(dy, cls = '') {
@@ -1351,10 +1672,10 @@ document.addEventListener('touchstart', (e) => {
   press = null; ptr = null;
   if (isDesktop() || e.touches.length > 1) return;
   const p0 = pt(e); const t = e.target;
-  const vb = t.closest('.sheet [data-vol], .sheet [data-cvol]');
+  const vb = t.closest('.sheet [data-vol], .sheet [data-cvol], .sheet [data-bvol]');
   const card = !vb && !sheets.length && t.closest('.card[data-open], .lrow[data-open]');
   if (vb && !vb.disabled) {
-    const attr = vb.dataset.vol ? 'vol' : 'cvol'; const sheet = vb.closest('.sheet');
+    const attr = vb.dataset.vol ? 'vol' : vb.dataset.cvol ? 'cvol' : 'bvol'; const sheet = vb.closest('.sheet');
     const me = press = { ...p0, timer: setTimeout(() => {
       if (press !== me) return; me.timer = null;
       if (!vb.isConnected || topSheet() !== sheet) return;   // 等待中重畫或換了抽屜
@@ -1377,7 +1698,7 @@ document.addEventListener('touchstart', (e) => {
       openQuick(card.dataset.open);
     }, 450) };
   }
-  if (!ptrBusy && !sheets.length && S.token && S.lib && scrollY <= 0 && (S.tab === 'shelf' || S.tab === 'prices') && !t.closest('.chips,input,select')) {
+  if (!ptrBusy && !sheets.length && S.token && S.lib && scrollY <= 0 && ['shelf', 'ledger', 'prices'].includes(S.tab) && !t.closest('.chips,input,select')) {
     ptr = { ...p0, dy: 0 };
   }
   if (press || ptr) trackTouch(t, { move: touchMove, end: touchEnd, cancel: touchCancel });

@@ -122,7 +122,7 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 
 /* ---------- 底部分頁列 ---------- */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;height:calc(var(--tab-h) + var(--safe-b));padding-bottom:var(--safe-b);
-  display:grid;grid-template-columns:repeat(3,1fr);background:color-mix(in srgb,var(--card) 92%,transparent);
+  display:grid;grid-template-columns:repeat(4,1fr);background:color-mix(in srgb,var(--card) 92%,transparent);
   backdrop-filter:saturate(1.4) blur(16px);-webkit-backdrop-filter:saturate(1.4) blur(16px);border-top:1px solid var(--line)}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;color:var(--ink-3);position:relative}
 .tab[aria-current="page"]{color:var(--ink);font-weight:700}
@@ -665,3 +665,72 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .setcard .row .btn.sm{flex:none;height:46px;padding:0 14px;font-size:14px}
 .setcard .kv .btn.sm{height:36px;padding:0 14px;font-size:13.5px;border-radius:10px}
 .setcard .kv .btn.sm:not(.primary){background:var(--paper-2);color:var(--ink)}
+
+/* ---------- 購買明細（作品頁） ---------- */
+.bseg{margin-bottom:10px}
+.buys{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.buy{display:grid;grid-template-columns:78px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:11px 14px;text-align:left}
+.buy+.buy{border-top:1px solid var(--line)}
+.buy .bd{font-size:12.5px;color:var(--ink-3)}
+.buy .bm b{font-size:14px;font-weight:700;line-height:1.35}
+.buy .bm em{font-style:normal;font-size:12px;color:var(--ink-3);margin-left:6px}
+.buy .bm small{display:block;font-size:12.5px;color:var(--ink-3);line-height:1.4;margin-top:1px}
+.buy .bp{text-align:right}
+.buy .bp b{display:block;font-size:15.5px;font-weight:800}
+.buy .bp small{font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.vtable{display:block}
+.vrow{display:grid;grid-template-columns:minmax(64px,auto) 84px minmax(0,1fr) 72px;align-items:center;gap:8px;width:100%;min-height:42px;padding:4px 14px;text-align:left;font-size:13.5px}
+.vrow+.vrow{border-top:1px solid var(--line)}
+.vrow .vn{font-weight:700}
+.vrow .vd{font-size:12.5px;color:var(--ink-2)}
+.vrow .vs{font-size:12.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .vp{text-align:right;font-weight:700}
+.vrow .vp i{font-style:normal;color:var(--ink-3);font-weight:600;margin-right:1px}
+.vrow .vp em{font-style:normal;font-weight:600;font-size:12px;color:var(--accent)}
+.vrow.none .vn{color:var(--ink-3)}
+.buys .hint{margin:0;padding:8px 14px 10px;border-top:1px solid var(--line);background:var(--paper-2)}
+.buy-miss{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;margin-bottom:10px;border-radius:12px;background:var(--warn-soft);color:var(--warn);font-size:13px;font-weight:600;line-height:1.45}
+.buy-miss span{flex:1;min-width:0}
+.buy-miss .minibtn{background:var(--card);color:var(--warn)}
+/* 記一筆購買 */
+.buy-head{display:flex;gap:12px;align-items:center;margin:0 0 14px}
+.buy-head .cover{width:40px;flex:none}
+.buy-head b{font-size:16px;line-height:1.35}
+.vol.rec{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.vol.rec:not(.own){border-style:solid;color:var(--ink-2)}
+.bxs{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.perlist{max-height:none}
+.perlist .field{min-height:44px}
+.perlist input{height:42px}
+.fillrow{display:flex;gap:8px;margin-top:10px}
+.fillrow .input{flex:1;min-width:0;height:40px}
+.bsum b{color:var(--ink);font-size:14px}
+.chk{display:flex;gap:10px;align-items:center;margin:16px 2px 4px;font-size:14px;color:var(--ink-2)}
+.chk input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+
+/* ---------- 明細頁 ---------- */
+.lstats{margin-bottom:8px}
+.lacts{display:flex;justify-content:flex-end;margin:0 0 14px}
+.lmonth{margin-bottom:18px}
+.ledger{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.lg{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:8px 14px 8px 12px;text-align:left}
+.lg+.lg{border-top:1px solid var(--line)}
+.lg .lm b{display:block;font-size:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg .lm small{display:block;font-size:12.5px;color:var(--ink-3);line-height:1.4}
+.lg .lm small.ln2{color:var(--ink-3);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg .lgp{text-align:right}
+.lg .lgp b{display:block;font-size:15px;font-weight:800;color:var(--ink)}
+.lg .lgp small{font-size:12px;color:var(--ink-3)}
+.lg.slim{grid-template-columns:26px minmax(0,1fr) auto;min-height:44px;padding:5px 14px}
+.lg.slim .ld{font-size:12.5px;color:var(--ink-3);text-align:right}
+.lg.slim .lm b{display:inline;font-size:13.5px}
+.lg.slim .lm small{display:inline;margin-left:6px}
+.lg.slim .lgp b{font-size:14px;font-weight:700}
+@media (min-width:960px){
+  .lg:hover,.buy:hover,.vrow:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+  #ledgerwrap{max-width:960px}
+}
+.bpicked{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:8px 8px 8px 14px;border-radius:var(--radius);background:var(--card);border:1px solid var(--line);text-align:left}
+.bpicked b{flex:1;min-width:0;font-size:14.5px;line-height:1.4}
+.bpicked span{flex:none;height:36px;padding:0 12px;border-radius:10px;background:var(--paper-2);color:var(--ink-2);font-weight:700;font-size:13.5px;display:grid;place-items:center}
+@media (min-width:960px){ .stats.lstats{display:grid;max-width:960px} .lacts{max-width:960px} }
