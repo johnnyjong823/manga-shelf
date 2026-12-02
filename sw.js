@@ -1,5 +1,5 @@
 /* 離線快取：程式檔「先網路後快取」（更新馬上生效），封面、字型「先快取」。GitHub API 不快取。 */
-const VER = 'ms-v9';
+const VER = 'ms-v10';
 const IMG = 'ms-img';    // 封面快取不跟著版本號清掉
 const FONT = 'ms-font';  // Google Fonts 品牌字（「漫畫櫃」三個字），離線時標題才不會變一般字體
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',

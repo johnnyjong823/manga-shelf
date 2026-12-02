@@ -734,3 +734,17 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .bpicked b{flex:1;min-width:0;font-size:14.5px;line-height:1.4}
 .bpicked span{flex:none;height:36px;padding:0 12px;border-radius:10px;background:var(--paper-2);color:var(--ink-2);font-weight:700;font-size:13.5px;display:grid;place-items:center}
 @media (min-width:960px){ .stats.lstats{display:grid;max-width:960px} .lacts{max-width:960px} }
+
+/* ---------- 書況 ---------- */
+.vrow{grid-template-rows:auto}
+.vrow .vx,.lg .vx{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px;color:var(--ink-3);line-height:1.45;margin-top:-2px;padding-bottom:4px}
+.lg .vx{margin-top:2px;padding-bottom:0}
+.vx .cnote{min-width:0}
+.cond{display:inline-grid;place-items:center;min-width:26px;height:18px;padding:0 5px;border-radius:5px;font-size:11.5px;font-weight:800;background:var(--paper-2);color:var(--ink-2)}
+.cond.good{background:var(--good-soft);color:var(--good)}
+.cond.mid{background:var(--warn-soft);color:var(--warn)}
+.cond.low{background:var(--accent-soft);color:var(--accent)}
+.cond.big{min-width:34px;height:24px;font-size:14px;border-radius:7px}
+.cond-chips{margin:0;padding:0;flex-wrap:wrap;overflow:visible}
+.buy-head small.bk-st{display:block;font-size:12.5px;font-weight:700;margin-top:2px;color:var(--ink-3)}
+.bk-st.st-own{color:var(--good)} .bk-st.st-ord{color:var(--blue)}

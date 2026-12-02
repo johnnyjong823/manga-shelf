@@ -125,6 +125,23 @@ function buyLabel(s, b) {
   if (b.xs?.length) parts.push(b.xs.join('、'));
   return parts.join('＋') || '（沒有選集數）';
 }
+/* ---- 每一本書的資料（書況等，屬於「這一本實體書」，不跟著購買走）
+   s.books = { '集數' 或 'x:相關書名': { cond:書況分數 0–100, print:第幾刷, isbn, got:拿到日（和購買日不同才記）, note:書況備註 } } */
+const toKey = (k) => (/^\d+$/.test(String(k)) ? +k : String(k));
+const bookOf = (s, key) => s.books?.[String(key)] || null;
+const bookIsbn = (s, key) => bookOf(s, key)?.isbn || (typeof key === 'string' ? (s.extras || []).find((x) => 'x:' + x.name === key)?.isbn : '') || '';
+// 已收的書裡有打分數的平均
+function condAvg(s) { const own = new Set(s.owned || []); const cs = Object.entries(s.books || {}).filter(([k, b]) => b.cond != null && own.has(+k)).map(([, b]) => b.cond); return cs.length ? Math.round(cs.reduce((a, x) => a + x, 0) / cs.length) : null; }
+const condLv = (c) => (c == null ? '' : c >= 90 ? 'good' : c >= 70 ? 'mid' : 'low');
+// 書況小標：分數色塊＋刷次＋備註（short＝明細頁用，備註截短）
+function condHTML(bk, short = false) {
+  if (!bk) return '';
+  const parts = [];
+  if (bk.cond != null) parts.push(`<b class="cond ${condLv(bk.cond)} num" title="書況分數">${bk.cond}</b>`);
+  if (bk.print) parts.push(`<span class="num">${esc(bk.print)} 刷</span>`);
+  if (bk.note) parts.push(`<span class="cnote">${esc(short && bk.note.length > 24 ? bk.note.slice(0, 24) + '…' : bk.note)}</span>`);
+  return parts.join('');
+}
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 const I = {
@@ -751,6 +768,7 @@ function refreshOpenSheet() {
       if (!s) continue;
       const b = $('.sheet-body', el); const y = b.scrollTop; b.innerHTML = seriesBody(s); b.scrollTop = y;
     }
+    if (el.dataset.kind === 'book' && !el.contains(document.activeElement)) drawBook(el);   // 正在打字的不要整頁重畫
   }
 }
 const findSeries = (id) => allSeries().find((s) => s.id === id);
@@ -825,6 +843,7 @@ function seriesBody(s) {
     s.spent != null ? `已花 <b class="num">${money(s.spent)}</b>` : '',
     s.listPrice != null ? `定價 <b class="num">${money(s.listPrice)}</b>` : '',
     s.buyDate ? `購於 <b class="num">${esc(s.buyDate)}</b>` : '',
+    condAvg(s) != null ? `書況平均 <b class="cond ${condLv(condAvg(s))} num">${condAvg(s)}</b>` : '',
   ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
   return `
   <div class="hero">
@@ -892,7 +911,8 @@ function buysHTML(s) {
       <p class="hint" style="margin-top:${fill ? 8 : 0}px">記下哪天買了哪幾集、花多少。整套買的填總價就好，之後也可以改成每本各自的價錢。</p></div>`;
   }
   const total = bs.map(buyCost).filter((x) => x != null).reduce((a, x) => a + x, 0);
-  const mode = S.buyView || 'batch';
+  const hasCond = Object.values(s.books || {}).some((b) => b.cond != null || b.note);
+  const mode = S.buyView || (hasCond ? 'vol' : 'batch');   // 有書況資料的作品先看每本
   let list;
   if (mode === 'batch') {
     list = bs.map((b) => {
@@ -907,13 +927,16 @@ function buysHTML(s) {
     const vs = [...new Set([...(s.owned || []), ...orderedVols(s), ...[...m.keys()].filter((k) => typeof k === 'number')])].sort((a, b) => a - b);
     const xs = [...new Set([...(s.extras || []).filter((x) => x.owned || x.ordered).map((x) => x.name), ...[...m.keys()].filter((k) => typeof k === 'string').map((k) => k.slice(2))])];
     const row = (key, label) => {
-      const b = m.get(key); const ic = b && itemCost(b, key);
+      const b = m.get(key); const ic = b && itemCost(b, key); const bk = bookOf(s, key);
+      const got = bk?.got || b?.date;
+      const cond = condHTML(bk);
       return `<button class="vrow ${b ? '' : 'none'}" data-vrow="${esc(String(key))}"><span class="vn num">${esc(label)}</span>
-        <span class="vd num">${b ? fmtDate(b.date) : '—'}</span><span class="vs">${b ? esc(b.src || '') : ''}</span>
-        <span class="vp num">${!b ? '<em>沒紀錄</em>' : ic ? `${ic.avg ? '<i title="整筆均攤">≈</i>' : ''}${moneyR(ic.p)}` : '—'}</span></button>`;
+        <span class="vd num">${got ? fmtDate(got) : '—'}</span><span class="vs">${b ? esc(b.src || '') : ''}</span>
+        <span class="vp num">${!b ? '<em>沒紀錄</em>' : ic ? `${ic.avg ? '<i title="整筆均攤">≈</i>' : ''}${moneyR(ic.p)}` : '—'}</span>
+        ${cond ? `<span class="vx">${cond}</span>` : ''}</button>`;
     };
     list = `<div class="vtable">${vs.map((v) => row(v, `第 ${v} 集`)).join('')}${xs.map((x) => row('x:' + x, x)).join('')}</div>
-      <p class="hint">≈ 是整套／整批總價平均分到每本；點一列可以改成每本各自的價錢。</p>`;
+      <p class="hint">日期是拿到書的日子；≈ 是整套／整批總價平均分到每本。點一列看這本的書況、ISBN，也可以改價錢。</p>`;
   }
   return `<div class="section"><h4>購買明細<em class="h-cnt num">${bs.length} 筆・${money(total)}</em><button class="act" data-act="addbuy">＋ 記一筆</button></h4>
     <div class="seg bseg">${[['batch', '依購買'], ['vol', '依每本']].map(([k, t]) => `<button data-bview="${k}" aria-pressed="${mode === k}">${t}</button>`).join('')}</div>
@@ -1005,6 +1028,56 @@ function saveBuy(el) {
   undoable(`已記下 ${buyLabel(s, rec)}${buyCost(rec) != null ? ` ${money(buyCost(rec))}` : ''}`, before);
 }
 
+/* ------------------------------------------------------------ 單本書：購買、拿到日、書況、刷次、ISBN */
+const COND_PRESETS = [[100, '全新'], [95, '近全新'], [85, '良好'], [70, '普通'], [50, '舊']];
+// 上一本／下一本的順序：1～集數（含已收超過集數的）＋相關書
+function bookKeyList(s) {
+  const max = Math.max(s.total || 0, ...(s.owned || []), ...(s.ordered || []), ...buysOf(s).flatMap((b) => b.vols || []), 0);
+  return [...Array.from({ length: max }, (_, i) => i + 1), ...(s.extras || []).map((x) => 'x:' + x.name)];
+}
+const keyLabel = (key) => (typeof key === 'number' ? `第 ${key} 集` : key.slice(2));
+function openBook(s, key) {
+  const el = openSheet({ title: '', kind: 'book', tall: true, data: { id: s.id, key: String(key) }, body: '',
+    headExtra: `<button class="iconbtn" data-act="bkprev" aria-label="上一本" title="上一本">${I.left}</button><button class="iconbtn" data-act="bknext" aria-label="下一本" title="下一本">${I.right}</button>` });
+  drawBook(el);
+}
+function drawBook(el) {
+  const s = findSeries(el.dataset.id); if (!s) return;
+  const key = toKey(el.dataset.key); const bk = bookOf(s, key) || {};
+  const b = volBuyMap(s).get(key); const ic = b && itemCost(b, key);
+  const x = typeof key === 'string' ? (s.extras || []).find((e) => 'x:' + e.name === key) : null;
+  const st = x ? xState(x) : volState(s, key);
+  $('.sheet-head h3', el).textContent = `${keyLabel(key)}`;
+  const buy = b ? `<button class="buy" data-act="bkbuy"><span class="bd num">${fmtDate(b.date)}</span>
+      <span class="bm"><b>${esc(buyLabel(s, b))}</b>${buyN(b) > 1 ? `<em class="num">${buyN(b)} 本</em>` : ''}<small>${[b.src, b.note].filter(Boolean).map(esc).join('・')}</small></span>
+      <span class="bp num"><b>${ic ? `${ic.avg ? '≈' : ''}${moneyR(ic.p)}` : '—'}</b><small>${ic?.avg ? `整筆 ${money(buyCost(b))} 均攤` : '這本'}</small></span></button>`
+    : `<p class="hint" style="margin:0 2px 8px">這本還沒有購買紀錄。</p><button class="btn block" data-act="bkbuy">${I.plus}記一筆購買</button>`;
+  const body = $('.sheet-body', el); const y = body.scrollTop;
+  body.innerHTML = `
+    <div class="buy-head">${coverHTML(s)}</div><div><b>${esc(s.title)}</b><small class="bk-st st-${st}">${STATE_T[st]}</small></div></div>
+    <div class="section"><h4>購買${b && ic ? `<em class="h-cnt">${b.per ? '單本計價' : buyN(b) > 1 ? '整筆均攤' : ''}</em>` : ''}</h4>${b ? `<div class="buys">${buy}</div>
+      <p class="hint">點上面可以改這筆的日期、金額${buyN(b) > 1 ? '，或改成每本各自的價錢' : ''}。</p>` : buy}</div>
+    <div class="section"><h4>書況${bk.cond != null ? `<b class="cond big ${condLv(bk.cond)} num">${bk.cond}</b>` : ''}</h4>
+      <div class="chips cond-chips">${COND_PRESETS.map(([v, t]) => `<button class="chip" data-cond="${v}" aria-pressed="${bk.cond === v}">${t}<em class="num">${v}</em></button>`).join('')}</div>
+      <div class="fields" style="margin-top:10px">
+        <div class="field"><label>書況分數</label><input data-k="cond" type="number" inputmode="numeric" min="0" max="100" value="${bk.cond ?? ''}" placeholder="0–100，100＝全新"></div>
+        <div class="field col"><label>書況備註</label><textarea data-k="note" rows="2" placeholder="泛黃、有章釘、書腰、磨書…">${esc(bk.note || '')}</textarea></div>
+      </div></div>
+    <div class="section"><h4>這本的資料</h4><div class="fields">
+      <div class="field"><label>拿到日</label><input data-k="got" type="date" value="${esc(bk.got || '')}" title="和購買日不同時才需要填"></div>
+      <div class="field"><label>第幾刷</label><input data-k="print" inputmode="numeric" value="${esc(bk.print || '')}" placeholder="—"></div>
+      <div class="field"><label>ISBN</label><input data-k="isbn" value="${esc(bookIsbn(s, key))}" placeholder="—" spellcheck="false"></div>
+    </div><p class="hint">拿到日空著＝跟購買日同一天${b?.date ? `（${fmtDate(b.date)}）` : ''}。</p></div>`;
+  body.scrollTop = y;
+}
+function setBook(s, key, k, v) {
+  const id = String(key); const bk = { ...(s.books?.[id] || {}) };
+  if (v === '' || v == null) delete bk[k]; else bk[k] = v;
+  s.books = { ...(s.books || {}) };
+  if (Object.keys(bk).length) s.books[id] = bk; else delete s.books[id];
+  save(s, `${keyLabel(key)} 書況`);
+}
+
 /* ------------------------------------------------------------ 明細頁：所有購買，依月份 */
 function ledgerRows() {
   return allSeries().flatMap((s) => buysOf(s).map((b) => ({ s, b, c: buyCost(b), n: buyN(b) })));
@@ -1056,9 +1129,9 @@ function ledgerBody() {
     const title = k ? `${k.slice(0, 4)} 年 ${+k.slice(5)} 月` : '日期不明';
     const items2 = vol ? rs.flatMap((r) => buyKeys(r.b).map((key) => ({ r, key }))) : null;
     const lines = vol
-      ? items2.map(({ r, key }) => { const ic = itemCost(r.b, key);
-        return `<button class="lg slim" data-open="${r.s.id}"><span class="ld num">${r.b.date ? +r.b.date.slice(8) : ''}</span>
-          <span class="lm"><b>${esc(r.s.title)}</b><small>${typeof key === 'number' ? `第 ${key} 集` : esc(key.slice(2))}${r.b.src ? `・${esc(r.b.src)}` : ''}</small></span>
+      ? items2.map(({ r, key }) => { const ic = itemCost(r.b, key); const cond = condHTML(bookOf(r.s, key), true);
+        return `<button class="lg slim" data-book="${r.s.id}" data-key="${esc(String(key))}"><span class="ld num">${r.b.date ? +r.b.date.slice(8) : ''}</span>
+          <span class="lm"><b>${esc(r.s.title)}</b><small>${typeof key === 'number' ? `第 ${key} 集` : esc(key.slice(2))}${r.b.src ? `・${esc(r.b.src)}` : ''}</small>${cond ? `<span class="vx">${cond}</span>` : ''}</span>
           <span class="lgp num"><b>${ic ? `${ic.avg ? '≈' : ''}${moneyR(ic.p)}` : '—'}</b></span></button>`; }).join('')
       : rs.map((r) => `<button class="lg" data-open="${r.s.id}"><span class="lc">${coverHTML(r.s)}</div></span>
           <span class="lm"><b>${esc(r.s.title)}</b><small>${esc(buyLabel(r.s, r.b))}${r.n > 1 ? `（${r.n} 本）` : ''}${r.b.src ? `・${esc(r.b.src)}` : ''}</small>${r.b.note ? `<small class="ln2">${esc(r.b.note)}</small>` : ''}</span>
@@ -1069,12 +1142,13 @@ function ledgerBody() {
 }
 function exportCSV() {
   const q = (x) => { const t = String(x ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const lines = [['書名', '集數', '購買日', '這本費用', '計價', '整筆總價', '整筆本數', '來源', '備註'].join(',')];
+  const lines = [['書名', '集數', '購買日', '拿到日', '這本費用', '計價', '整筆總價', '整筆本數', '來源', '購買備註', '書況分數', '第幾刷', 'ISBN', '書況備註'].join(',')];
   const rows = ledgerRows().sort((a, b) => byDate(a.b, b.b) || a.s.title.localeCompare(b.s.title, 'zh-Hant'));
   for (const { s, b, c, n } of rows) {
     for (const key of buyKeys(b)) {
-      const ic = itemCost(b, key);
-      lines.push([s.title, typeof key === 'number' ? key : key.slice(2), b.date || '', ic ? Math.round(ic.p * 100) / 100 : '', b.per ? '單本' : n > 1 ? '整筆均攤' : '單本', c ?? '', n, b.src || '', b.note || ''].map(q).join(','));
+      const ic = itemCost(b, key); const bk = bookOf(s, key) || {};
+      lines.push([s.title, typeof key === 'number' ? key : key.slice(2), b.date || '', bk.got || b.date || '', ic ? Math.round(ic.p * 100) / 100 : '', b.per ? '單本' : n > 1 ? '整筆均攤' : '單本', c ?? '', n, b.src || '', b.note || '',
+        bk.cond ?? '', bk.print || '', bookIsbn(s, key), bk.note || ''].map(q).join(','));
     }
   }
   const a = document.createElement('a');
@@ -1317,6 +1391,8 @@ document.addEventListener('click', (e) => {
   const open = t.closest('[data-open]');
   if (open && !t.closest('.sheet')) { openSeries(open.dataset.open); return; }
   if (open && t.closest('.sheet')) { return; }
+  const bko = t.closest('[data-book]');
+  if (bko && !t.closest('.sheet')) { const s = findSeries(bko.dataset.book); if (s) openBook(s, toKey(bko.dataset.key)); return; }
   const f = t.closest('[data-filter]');
   if (f) { S.filter = f.dataset.filter; store.set(LS.filter, S.filter); render(); return; }
   const sk = t.closest('[data-sortk]');
@@ -1344,13 +1420,7 @@ document.addEventListener('click', (e) => {
     const bb = t.closest('[data-bid]');
     if (bb) { openBuyEditor(s, bb.dataset.bid); return; }
     const vr = t.closest('[data-vrow]');
-    if (vr) {
-      const key = /^\d+$/.test(vr.dataset.vrow) ? +vr.dataset.vrow : vr.dataset.vrow;
-      const b = volBuyMap(s).get(key);
-      if (b) openBuyEditor(s, b.id, { focus: b.per ? key : null });
-      else openBuyEditor(s, null, typeof key === 'number' ? { vols: [key] } : { xs: [key.slice(2)] });
-      return;
-    }
+    if (vr) { openBook(s, toKey(vr.dataset.vrow)); return; }
     const br = t.closest('[data-brush]');
     if (br) { S.brush = br.dataset.brush; sheet.querySelectorAll('[data-brush]').forEach((b) => b.setAttribute('aria-pressed', b === br)); return; }
     const vol = t.closest('[data-vol]');
@@ -1403,6 +1473,23 @@ document.addEventListener('click', (e) => {
       S.lib.series = S.lib.series.filter((x) => x !== s); S.msgs.add(`刪除 ${s.title}`); save(null);
       closeTop(); render(); undoable(`已刪除「${before.title}」`, before, idx); return;
     }
+  }
+  // ---- 單本書
+  if (sheet?.dataset.kind === 'book') {
+    const s = findSeries(sheet.dataset.id); if (!s) return;
+    const key = toKey(sheet.dataset.key);
+    if (act === 'bkprev' || act === 'bknext') {
+      const ks = bookKeyList(s); const i = ks.findIndex((k) => String(k) === String(key));
+      sheet.dataset.key = String(ks[(i + (act === 'bknext' ? 1 : -1) + ks.length) % ks.length]); $('.sheet-body', sheet).scrollTop = 0; drawBook(sheet); return;
+    }
+    if (act === 'bkbuy') {
+      const b = volBuyMap(s).get(key);
+      if (b) openBuyEditor(s, b.id, { focus: b.per ? key : null });
+      else openBuyEditor(s, null, typeof key === 'number' ? { vols: [key] } : { xs: [key.slice(2)] });
+      return;
+    }
+    const cd = t.closest('[data-cond]');
+    if (cd) { setBook(s, key, 'cond', bookOf(s, key)?.cond === +cd.dataset.cond ? null : +cd.dataset.cond); drawBook(sheet); refreshOpenSheet(); render(); return; }
   }
   // ---- 記一筆／編輯購買
   if (sheet?.dataset.kind === 'buy') {
@@ -1558,6 +1645,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !sheets.length && S.tab === 'shelf') { const q = $('#q'); if (q) { e.preventDefault(); q.focus(); q.select(); } return; }
   const top = topSheet();
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && top?.dataset.kind === 'series') { e.preventDefault(); stepSeries(top, e.key === 'ArrowRight' ? 1 : -1); }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && top?.dataset.kind === 'book') { e.preventDefault(); $(`[data-act="${e.key === 'ArrowRight' ? 'bknext' : 'bkprev'}"]`, top).click(); }
 });
 // Shift＋點集數時不要順便反白一堆文字
 document.addEventListener('mousedown', (e) => { if (e.shiftKey && e.target.closest('[data-vol],[data-cvol],[data-bvol]')) e.preventDefault(); });
@@ -1566,6 +1654,16 @@ document.addEventListener('change', (e) => {
   const t = e.target; const sheet = t.closest('.sheet');
   if (t.matches('[data-sortsel]')) { S.sort = t.value; store.set(LS.sort, S.sort); render(); return; }
   if (sheet?.dataset.kind === 'add' && t.dataset.a) { sheet._st[t.dataset.a] = t.dataset.a === 'finished' ? t.value === '1' : t.value; return; }
+  if (sheet?.dataset.kind === 'book' && t.dataset.k) {
+    const s = findSeries(sheet.dataset.id); if (!s) return;
+    const key = toKey(sheet.dataset.key); const k = t.dataset.k; let v = t.value.trim();
+    if (k === 'cond') v = v === '' ? null : Math.max(0, Math.min(100, Math.round(Number(v))));
+    if (k === 'isbn' && v === bookIsbn(s, key) && !bookOf(s, key)?.isbn) return;   // 相關書原本就有的 ISBN 沒改
+    if ((bookOf(s, key)?.[k] ?? (k === 'cond' ? null : '')) === v) return;
+    setBook(s, key, k, v);
+    if (k === 'cond') drawBook(sheet);
+    refreshOpenSheet(); render(); return;
+  }
   if (sheet?.dataset.kind !== 'series' || !t.dataset.f) return;
   const s = findSeries(sheet.dataset.id); const k = t.dataset.f; let v = t.value;
   if (k === 'finished') v = v === '1';
