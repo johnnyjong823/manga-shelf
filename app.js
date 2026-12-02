@@ -588,7 +588,7 @@ function pricesHTML() {
 function priceView(w) {
   const p = priceOf(w.name); if (!p || S.psrc === 'all') return p;
   const list = (p.list || []).filter((r) => r.source === S.psrc);
-  const priced = list.filter((r) => r.price != null && !r.guess && !r.bundle).sort((a, b) => a.price - b.price);
+  const priced = list.filter((r) => r.price != null && !r.guess && !r.bundle && !r.odd).sort((a, b) => a.price - b.price);
   return { ...p, list, count: list.length, low: priced[0] || null, ref: null, hist: null, new: list.filter((r) => r.new).length };
 }
 // 走勢的文字說明：電腦版滑鼠停在小圖上看，手機版展開那一項時直接列出
@@ -616,7 +616,7 @@ function priceItemHTML(w) {
     : p.low ? `<b class="num">${money(p.low.price)}</b><small>${SOURCES[p.low.source] || p.low.source}・${p.count} 筆在售</small>`
     : `<small>${S.psrc !== 'all' ? (p.count ? `${p.count} 筆，價格要看貼文` : '這個來源沒有在售') : p.count ? `${p.count} 筆，價格要看貼文` : '目前沒有在售'}</small>`;
   const rows = (p?.list || []).map((r) => `<a class="prow" href="${esc(r.url)}" target="_blank" rel="noopener">
-      <span class="src">${SOURCES[r.source] || r.source}</span><span class="tt">${esc(r.title)}${r.new ? '<span class="tag new">新</span>' : ''}${r.bundle ? '<span class="tag">多本</span>' : ''}</span>
+      <span class="src">${SOURCES[r.source] || r.source}</span><span class="tt">${esc(r.title)}${r.new ? '<span class="tag new">新</span>' : ''}${r.bundle ? '<span class="tag">多本</span>' : ''}${r.n ? `<span class="tag">${r.n} 本</span>` : ''}${r.short ? `<span class="tag">缺 ${r.short} 集</span>` : ''}${r.odd && !r.short ? '<span class="tag">價格怪</span>' : ''}</span>
       <span class="pp num">${r.price == null ? '詢價' : (r.guess ? '約' : '') + money(r.price)}</span></a>`).join('');
   const refs = p?.ref ? Object.entries(p.ref).map(([k, r]) => `<a class="prow" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="src">新書</span><span class="tt">${SOURCES[k] || k}${r.note ? `（${esc(r.note)}）` : ''}</span><span class="pp num">${money(r.price)}</span></a>`).join('') : '';
   const tt = trendText(p?.hist);
@@ -1221,7 +1221,8 @@ function openWatchComposer(s) {
   const owned = new Set([...(s.owned || []), ...(s.ordered || [])]);   // 已下單的不用再找
   const watched = new Set((s.watch || []).map((w) => w.volume).filter(Boolean));
   const missing = Array.from({ length: s.total || 0 }, (_, i) => i + 1).filter((v) => !owned.has(v) && !watched.has(v));
-  const st = { mode: s.total ? 'vols' : 'set', ed: s.edition || '一般版', vols: new Set(missing.slice(0, 6)), kw: s.keyword || s.title,
+  // 一本都還沒有（也沒下單）的，多半是想整套買，預設「整套」
+  const st = { mode: s.total && owned.size ? 'vols' : 'set', ed: s.edition || '一般版', vols: new Set(missing.slice(0, 6)), kw: s.keyword || s.title,
     must: (s.keyword || s.title).trim().split(/\s+/)[0], max: '', cname: '', cquery: '', cmust: '' };
   const el = openSheet({ title: '加入行情搜尋', body: '', tall: true, kind: 'watch',
     foot: '<button class="btn grow" data-act="close">取消</button><button class="btn primary grow" data-act="wsave">加入</button>' });
@@ -1239,7 +1240,8 @@ function composerItems(el) {
     return [...st.vols].sort((a, b) => a - b).map((v) => ({ ...base, name: `${label} 第${v}集`, query: `${kw}${edw ? ' ' + edw : ''} ${v}`, volume: v }));
   }
   if (st.mode === 'set') {
-    return [{ ...base, name: `${label} 整套`, query: `${kw}${edw ? ' ' + edw : ''} 全套`, must: [...base.must, '全套|套書|全集|整套|1-|1~'] }];
+    // 整套：電腦端判斷標題像不像整套（全套、套書、1-14、共14冊…），並用作品集數標出缺集
+    return [{ ...base, name: `${label} 整套`, query: `${kw}${edw ? ' ' + edw : ''} 漫畫 全套`, set: true }];
   }
   if (!st.cname.trim()) return [];
   return [{ ...base, name: st.cname.trim(), query: st.cquery.trim() || st.cname.trim(),
@@ -1263,6 +1265,8 @@ function drawComposer(el) {
     ${st.mode === 'vols' ? `<div class="section"><h4>要找哪幾集<span style="font-weight:500;color:var(--ink-3);font-size:12.5px">淡色＝已有・紅框＝已追蹤</span>
         <button class="act" data-act="cmissing">選全部缺的</button></h4><div class="vols">${volsHTML || '<p class="hint">這部還沒設定集數</p>'}</div>
         ${volsHTML ? '<p class="hint mob-i">長按後拖曳，可一次選一段</p>' : ''}</div>` : ''}
+    ${st.mode === 'set' ? `<div class="section"><h4>整套</h4>
+        <p class="hint" style="margin-top:0">只收標題像整套在賣的（全套、套書、1-${s.total || 14}、共 ${s.total || 14} 冊…），最低價以整套價比較。${s.total ? `本數不到 ${s.total} 集 8 成的會標「缺集」，不算最低價；` : ''}簡體、影印版、單本任選、光碟周邊會自動排除。</p></div>` : ''}
     ${st.mode === 'custom' ? `<div class="section"><h4>自訂搜尋</h4><div class="fields">
         <div class="field"><label>名稱</label><input data-c="cname" value="${esc(st.cname)}" placeholder="例：角色公式集 二乃"></div>
         <div class="field"><label>搜尋字</label><input data-c="cquery" value="${esc(st.cquery)}" placeholder="丟給各平台的關鍵字"></div>
