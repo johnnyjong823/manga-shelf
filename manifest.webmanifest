@@ -1,17 +1,32 @@
 {
+  "id": "./",
   "name": "漫畫櫃",
   "short_name": "漫畫櫃",
   "description": "我的漫畫收藏清單與二手行情追蹤",
   "lang": "zh-Hant",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f4efe6",
   "theme_color": "#f4efe6",
+  "categories": ["books", "lifestyle", "shopping"],
+  "launch_handler": { "client_mode": "focus-existing" },
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "新增漫畫", "short_name": "新增", "url": "./?go=add", "icons": [{ "src": "icons/sc-add.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "已下單", "short_name": "已下單", "url": "./?go=ordered", "icons": [{ "src": "icons/sc-ordered.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "行情追蹤", "short_name": "行情", "url": "./?go=prices", "icons": [{ "src": "icons/sc-prices.png", "sizes": "96x96", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "icons/shot-shelf.png", "sizes": "1080x2340", "type": "image/png", "form_factor": "narrow", "label": "書櫃：收藏進度一眼看完" },
+    { "src": "icons/shot-series.png", "sizes": "1080x2340", "type": "image/png", "form_factor": "narrow", "label": "作品頁：點集數記錄收集狀態" },
+    { "src": "icons/shot-prices.png", "sizes": "1080x2340", "type": "image/png", "form_factor": "narrow", "label": "行情：二手最低價與走勢" },
+    { "src": "icons/shot-wide.png", "sizes": "2560x1440", "type": "image/png", "form_factor": "wide", "label": "電腦版書櫃" }
   ]
 }

@@ -297,6 +297,20 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .input:focus{border-color:var(--ink)}
 .status-line{font-size:13px;margin-top:8px;color:var(--ink-3)}
 .status-line.ok{color:var(--good)} .status-line.err{color:var(--accent)}
+.setcard .kv{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid var(--line);font-size:13.5px}
+.setcard .kv:first-of-type{border-top:0}
+.setcard .kv>b{flex:none;width:68px;font-weight:700;color:var(--ink-2)}
+.setcard .kv>div{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;color:var(--ink-3)}
+.setcard .kv+.seg{margin-top:2px}
+.setcard .hint{margin:6px 0 4px;font-size:12.5px}
+.okmark{color:var(--good);font-weight:700}
+.howto{margin:4px 0 12px;padding-left:22px;font-size:15px;line-height:2.1;color:var(--ink-2)}
+.howto b{color:var(--ink)}
+.sheet .hint{font-size:13px;color:var(--ink-3);line-height:1.6;margin:0}
+.banner.tip{background:var(--blue-soft);color:var(--blue)}
+.banner.tip button{background:var(--blue);color:var(--paper)}
+.banner .x{width:38px;padding:0;display:grid;place-items:center;background:transparent!important;color:inherit!important}
+.banner .x svg{width:18px;height:18px}
 
 .onboard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px 18px;text-align:center;margin-top:20px}
 .onboard .stamp-big{width:64px;height:64px;margin:0 auto 12px;border-radius:16px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:34px;font-weight:900;transform:rotate(-6deg);font-family:"Noto Serif TC",serif}
@@ -649,3 +663,5 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .empty .btn{margin-top:14px}
 .setcard .row .input{flex:1;min-width:0}
 .setcard .row .btn.sm{flex:none;height:46px;padding:0 14px;font-size:14px}
+.setcard .kv .btn.sm{height:36px;padding:0 14px;font-size:13.5px;border-radius:10px}
+.setcard .kv .btn.sm:not(.primary){background:var(--paper-2);color:var(--ink)}

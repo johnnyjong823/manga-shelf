@@ -5,7 +5,7 @@
 
 const DEFAULT_REPO = 'johnnyjong823/manga-shelf-data';
 const LS = { token: 'ms.token', repo: 'ms.repo', lib: 'ms.lib', sha: 'ms.sha', dirty: 'ms.dirty', prices: 'ms.prices',
-  theme: 'ms.theme', sort: 'ms.sort', seen: 'ms.pricesSeen', view: 'ms.view', filter: 'ms.filter', tip: 'ms.tipSwipe' };
+  theme: 'ms.theme', sort: 'ms.sort', seen: 'ms.pricesSeen', view: 'ms.view', filter: 'ms.filter', tip: 'ms.tipSwipe', badge: 'ms.badge', installTip: 'ms.installTip' };
 const STATUS = {
   partial: { t: '收集中', badge: '收集中' }, ongoing: { t: '連載追新', badge: '追新' }, done: { t: '已收齊', badge: '✓ 收齊' },
   want: { t: '想買', badge: '' }, rare: { t: '想買・稀少', badge: '稀少' },
@@ -190,6 +190,8 @@ function bannerHTML() {
   if (!navigator.onLine) return `<div class="banner"><i></i><span>離線中，修改先存在這台，連上網路後會自動同步。</span></div>`;
   if (!S.token) return `<div class="banner"><i></i><span>還沒連線 GitHub，修改只會存在這台裝置。</span><button data-tab="settings">前往設定</button></div>`;
   if (S.sync === 'err') return `<div class="banner err"><i></i><span>同步失敗：${esc(S.syncMsg)}</span><button data-act="sync">重試</button></div>`;
+  if (PWA.update) return `<div class="banner tip"><i></i><span>漫畫櫃有新版本。</span><button data-act="reload">更新</button></div>`;
+  if (S.tab === 'shelf' && !isDesktop() && canOfferInstall() && !store.get(LS.installTip, 0)) return `<div class="banner tip"><i></i><span>把漫畫櫃裝到主畫面，像 App 一樣全螢幕開啟。</span><button data-act="install">安裝</button><button class="x" data-act="installtip-x" aria-label="不要再提示">${I.close}</button></div>`;
   return '';
 }
 function persist() {
@@ -326,6 +328,7 @@ function unseenNew() {
 function renderNav() {
   const tabs = [['shelf', '書櫃', I.shelf], ['prices', '行情', I.chart], ['settings', '設定', I.gear]];
   const n = unseenNew();
+  updateBadge(n);
   $('#tabbar').innerHTML = tabs.map(([k, t, ic]) =>
     `<button class="tab" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${t}</span>${k === 'prices' && n ? `<span class="dot">${n}</span>` : ''}</button>`).join('');
   const st = stats();
@@ -591,6 +594,7 @@ function settingsHTML() {
     <div class="row"><button class="btn grow" data-act="pull">重新同步</button><button class="btn grow" data-act="export">下載備份</button></div>
     <div class="row"><button class="btn danger grow" data-act="forget">登出並清除這台的資料</button></div>
   </div>
+  ${pwaCardHTML()}
   <div class="setcard">
     <h4>外觀</h4>
     <div class="seg" style="margin-top:8px">${[['auto', '跟系統'], ['light', '淺色'], ['dark', '深色']].map(([k, t]) =>
@@ -1070,6 +1074,8 @@ document.addEventListener('click', (e) => {
   if (t.closest('[data-act="toastact"]')) { const tt = $('#toast'); const run = tt._run; tt._run = null; tt.classList.remove('on'); run?.(); return; }
   const th = t.closest('[data-theme-set]');
   if (th) { store.set(LS.theme, th.dataset.themeSet); applyTheme(); render(); return; }
+  const bs = t.closest('[data-badge-set]');
+  if (bs) { setBadgeMode(bs.dataset.badgeSet); return; }
 
   const sheet = t.closest('.sheet');
   const act = t.closest('[data-act]')?.dataset.act;
@@ -1175,6 +1181,11 @@ document.addEventListener('click', (e) => {
   if (act === 'add' || t.closest('#fab')) { if (S.lib) openAdd(); return; }
   if (act === 'view') { e.preventDefault(); S.view = S.view === 'list' ? 'grid' : 'list'; store.set(LS.view, S.view); render(); return; }
   if (act === 'sync') { S.dirty ? push() : pull(); return; }
+  if (act === 'install') { doInstall(); return; }
+  if (act === 'installtip-x') { store.set(LS.installTip, 1); refreshBanner(); toast('之後可以在「設定」安裝'); return; }
+  if (act === 'reload') { location.reload(); return; }
+  if (act === 'checkupd') { checkUpdate(); return; }
+  if (act === 'persist') { checkStorage(true).then(() => toast(PWA.persisted ? '已啟用資料保護' : '瀏覽器沒有同意，之後常用或安裝成 App 後再試')); return; }
   if (act === 'pull') { pull().then(() => toast(S.sync === 'ok' ? '已同步' : S.syncMsg)); return; }
   if (act === 'savetoken') { saveToken(); return; }
   if (act === 'clearq') { S.q = ''; S.filter = 'all'; store.set(LS.filter, 'all'); render(); return; }
@@ -1446,6 +1457,135 @@ document.addEventListener('focusin', (e) => {
   setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320);
 });
 
+/* ------------------------------------------------------------ PWA：安裝、更新、資料保護、圖示數字、捷徑 */
+const APP_VER = new URL(document.currentScript?.src || location.href).searchParams.get('v') || '?';
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const PWA = { prompt: null, update: false, persisted: null, usage: null, reg: null, badge: -1 };
+// iOS 沒有安裝 API，只能教他從分享選單加；Android／電腦 Chrome 由網頁自己叫出安裝視窗
+const canOfferInstall = () => !isStandalone() && !!(PWA.prompt || isIOS());
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); PWA.prompt = e; refreshPWA(); });
+addEventListener('appinstalled', () => { PWA.prompt = null; store.set(LS.installTip, 1); refreshPWA(); toast('已安裝到主畫面'); checkStorage(true); });
+function refreshPWA() {
+  refreshBanner();
+  const c = $('#pwacard'); if (c) c.outerHTML = pwaCardHTML();
+}
+async function doInstall() {
+  if (PWA.prompt) {
+    const p = PWA.prompt; PWA.prompt = null;   // 同一個事件只能叫一次
+    try { p.prompt(); const r = await p.userChoice; if (r.outcome !== 'accepted') toast('之後可以在「設定」再安裝'); } catch { /* */ }
+    refreshPWA(); return;
+  }
+  if (isIOS()) { iosInstallGuide(); return; }
+  toast('請用瀏覽器選單的「安裝應用程式」或「加到主畫面」');
+}
+function iosInstallGuide() {
+  const share = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+  openSheet({ title: '加到主畫面', kind: 'ios-install', body: `<ol class="howto">
+    <li>點 Safari 下方（或網址列旁）的 <b>分享</b> ${share}</li>
+    <li>往下滑，選 <b>加入主畫面</b></li>
+    <li>右上角按 <b>新增</b>，之後從主畫面的「漫畫櫃」圖示開啟</li></ol>
+    <p class="hint">用 Chrome 等其他瀏覽器時，分享按鈕在網址列右邊。裝成 App 後是全螢幕，資料也比較不會被系統清掉。</p>`,
+    foot: '<button class="btn primary grow" data-act="close">知道了</button>' });
+}
+// 新版本：sw.js 換版會立刻接手（skipWaiting），但已經開著的頁面還在跑舊的 JS，提示他重新載入
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const hadCtrl = !!navigator.serviceWorker.controller;   // 第一次裝 service worker 不算更新
+  navigator.serviceWorker.register('sw.js').then((r) => { PWA.reg = r; }).catch(() => {});
+  // 問新的 service worker 版本：頁面本身是先抓網路，常常已經是新版，只有版本對不上才提示
+  const swVer = (sw) => new Promise((ok) => {
+    const ch = new MessageChannel(); ch.port1.onmessage = (e) => ok(e.data); sw.postMessage('ver', [ch.port2]); setTimeout(() => ok(null), 2000);
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    if (!hadCtrl || PWA.update) return;
+    const v = navigator.serviceWorker.controller && await swVer(navigator.serviceWorker.controller);
+    if (v === `ms-v${APP_VER}` || PWA.update) return;
+    PWA.update = true; refreshPWA();
+    toast('有新版本', { label: '更新', run: () => location.reload() });
+  });
+  let lastCheck = Date.now();
+  document.addEventListener('visibilitychange', () => {   // App 常駐背景好幾天：切回來時順便檢查（最多 30 分鐘一次）
+    if (document.visibilityState === 'visible' && PWA.reg && Date.now() - lastCheck > 30 * 60000) { lastCheck = Date.now(); PWA.reg.update().catch(() => {}); }
+  });
+}
+async function checkUpdate() {
+  if (PWA.update) { location.reload(); return; }
+  if (!PWA.reg) { toast('這個網址沒有離線功能（要用 https 開）'); return; }
+  toast('檢查中…');
+  try { await PWA.reg.update(); } catch { toast('檢查失敗，可能沒有網路'); return; }
+  if (PWA.reg.installing || PWA.reg.waiting) toast('下載新版本中…');
+  else if (!PWA.update) toast(`已是最新版本（v${APP_VER}）`);
+}
+// 資料保護：請瀏覽器把這個網站的資料標成「不要自動清」。Chrome 依使用程度自動決定，不會跳視窗
+async function checkStorage(ask) {
+  if (!navigator.storage?.persisted) return;
+  try {
+    PWA.persisted = await navigator.storage.persisted();
+    if (!PWA.persisted && ask) PWA.persisted = await navigator.storage.persist();
+    PWA.usage = (await navigator.storage.estimate?.())?.usage ?? null;
+  } catch { /* */ }
+  refreshPWA();
+}
+// 主畫面圖示上的數字（iPhone：加到主畫面＋允許通知；電腦 Chrome／Edge 安裝後；Android 的 Chrome 目前不支援）
+const badgeOK = () => 'setAppBadge' in navigator;
+function badgeCount(n = unseenNew()) {
+  const m = store.get(LS.badge, 'prices');
+  return m === 'prices' ? n : m === 'ordered' ? stats().ordered : 0;
+}
+function updateBadge(n) {
+  if (!badgeOK()) return;
+  const c = badgeCount(n); if (c === PWA.badge) return; PWA.badge = c;
+  (c ? navigator.setAppBadge(c) : navigator.clearAppBadge()).catch(() => {});
+}
+async function setBadgeMode(m) {
+  store.set(LS.badge, m); PWA.badge = -1;
+  if (m !== 'off' && isIOS() && window.Notification && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch { /* */ }   // iPhone 要允許通知，圖示數字才會出現
+  }
+  updateBadge(); refreshPWA();
+}
+function pwaCardHTML() {
+  const inst = isStandalone() ? '<span class="okmark">✓ 已用 App 開啟</span>'
+    : canOfferInstall() ? '<button class="btn sm primary" data-act="install">安裝到主畫面</button>'
+    : '<span>用瀏覽器選單的「安裝」或「加到主畫面」</span>';
+  const upd = PWA.update ? '<button class="btn sm primary" data-act="reload">立即更新</button>' : '<button class="btn sm" data-act="checkupd">檢查更新</button>';
+  const mb = PWA.usage != null ? `已用 ${(PWA.usage / 1048576).toFixed(1)} MB` : '';
+  const prot = PWA.persisted == null ? `<span>這台瀏覽器不支援</span>`
+    : PWA.persisted ? '<span class="okmark">✓ 已啟用</span>'
+    : '<button class="btn sm" data-act="persist">啟用</button><span>未啟用</span>';
+  const bm = store.get(LS.badge, 'prices');
+  const needNotif = isIOS() && window.Notification && Notification.permission !== 'granted' && bm !== 'off';
+  const bnote = !badgeOK() ? (isIOS() ? '加到主畫面、從圖示開啟後才能用。' : '這台瀏覽器不支援（Android 的 Chrome 目前沒有這個功能）。')
+    : needNotif ? '要允許「通知」，數字才會出現在圖示上。' : '開著或最近開過 App 時更新。';
+  return `<div class="setcard" id="pwacard">
+    <h4>App</h4>
+    <div class="kv"><b>安裝</b><div>${inst}</div></div>
+    <div class="kv"><b>版本</b><div><span class="num">v${esc(APP_VER)}</span>${upd}</div></div>
+    <div class="kv"><b>資料保護</b><div>${prot}${mb ? `<span>${mb}</span>` : ''}</div></div>
+    <p class="hint">避免手機空間不足時，瀏覽器把存在這台的收藏和封面快取清掉。</p>
+    <div class="kv"><b>圖示數字</b></div>
+    <div class="seg">${[['prices', '新行情'], ['ordered', '已下單本數'], ['off', '不顯示']].map(([k, t]) =>
+      `<button data-badge-set="${k}" aria-pressed="${bm === k}">${t}</button>`).join('')}</div>
+    <p class="hint">${bnote}</p>
+  </div>`;
+}
+// 長按桌面圖示的捷徑（manifest shortcuts）：?go=add／ordered／prices
+function applyLaunch(href) {
+  const go = new URL(href).searchParams.get('go');
+  if (!go || !S.lib) return;
+  if (sheets.length) { location.href = href; return; }   // 抽屜開著時直接重開，不去拆抽屜的瀏覽紀錄
+  if (go === 'add') openAdd();
+  else if (go === 'ordered') { S.filter = 'ordered'; S.q = ''; store.set(LS.filter, 'ordered'); if (S.tab !== 'shelf') goTab('shelf'); render(); }
+  else if (go === 'prices') goTab('prices');
+}
+const launchHref = location.href;
+if (location.search) history.replaceState(history.state, '', location.pathname);
+// App 已經開著時點捷徑：launch_handler=focus-existing，網址從 launchQueue 送進來（第一次開啟也會送一次，跳過）
+if ('launchQueue' in window) {
+  let first = true;
+  window.launchQueue.setConsumer((p) => { const u = p.targetURL; const skip = first && u === launchHref; first = false; if (u && !skip) applyLaunch(u); });
+}
+
 applyTheme();
 if (!S.token && !S.lib) S.tab = 'settings';
 {
@@ -1459,4 +1599,5 @@ if (!S.token && !S.lib) S.tab = 'settings';
 if (S.token && !S.lib) { S.sync = 'busy'; S.syncMsg = '同步中'; }   // 先畫骨架，pull() 完成後再換成書櫃
 render();
 if (S.token) { S.lastPull = Date.now(); pull({ quiet: true }); }
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+applyLaunch(launchHref);
+checkStorage(isStandalone());
