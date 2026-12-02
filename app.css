@@ -602,7 +602,7 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .legend i.ord{background:var(--blue-soft);border:1.5px solid var(--blue)}
 .brush{display:flex;align-items:center;gap:10px;margin:0 0 10px}
 .brush>span{flex:none;font-size:12.5px;color:var(--ink-3)}
-.brush .seg{flex:1;max-width:280px}
+.brush .seg{flex:1;max-width:340px}
 .brush .seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px}
 .brush .seg button i{width:11px;height:11px;border-radius:3px}
 .brush .b-own i{background:var(--ink)}
@@ -748,3 +748,10 @@ main#view{padding:6px 16px calc(var(--tab-h) + var(--safe-b) + 96px)}
 .cond-chips{margin:0;padding:0;flex-wrap:wrap;overflow:visible}
 .buy-head small.bk-st{display:block;font-size:12.5px;font-weight:700;margin-top:2px;color:var(--ink-3)}
 .bk-st.st-own{color:var(--good)} .bk-st.st-ord{color:var(--blue)}
+/* 集數格：不收＝有出但不打算收（公式書等），斜線淡格、不算缺集 */
+.vol.skip{border:1.5px solid var(--line);color:var(--ink-3);opacity:.55;text-decoration:line-through;
+  background:repeating-linear-gradient(135deg,transparent 0 5px,var(--line) 5px 6px)}
+.legend i.skip{border:1.5px solid var(--line);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--line) 3px 4px)}
+.brush .b-skip i{border:1.5px solid var(--ink-3);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--ink-3) 3px 4px)}
+.skipn{color:var(--ink-3)}
+.big-prog small{font-size:12px;font-weight:600;color:var(--ink-3);margin-left:4px}

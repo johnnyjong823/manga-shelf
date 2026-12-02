@@ -49,16 +49,22 @@ const fmtTime = (iso) => { if (!iso) return '—'; const d = new Date(iso); retu
 const ownedCount = (s) => (s.owned || []).filter((v) => v <= (s.total || 0) || !s.total).length;
 const activeWatch = (s) => (s.watch || []).filter((w) => w.on);
 const priceOf = (name) => S.prices?.items?.[name] || null;
-// 缺：沒有、也還沒下單的集數
-const missingVols = (s) => { const o = new Set([...(s.owned || []), ...(s.ordered || [])]); return Array.from({ length: s.total || 0 }, (_, i) => i + 1).filter((v) => !o.has(v)); };
-/* 每一本書三種狀態：未收集／已下單（付了錢、還沒到貨）／已收集。集數存在 owned、ordered 兩個陣列（不重疊），相關書用 x.owned、x.ordered */
-const STATE_T = { none: '未收集', ord: '已下單', own: '已收集' };
+/* 不收：有出版但自己不打算收的集數（例：死亡筆記本第 13 集是公式書），存在 s.skip。
+   不算缺集，收齊的目標＝集數扣掉不收的（goalOf） */
+const skipVols = (s) => [...new Set(s.skip || [])].filter((v) => !s.total || v <= s.total).sort((a, b) => a - b);
+const goalOf = (s) => Math.max(0, (s.total || 0) - skipVols(s).length);
+// 缺：沒有、也還沒下單、也不是「不收」的集數
+const missingVols = (s) => { const o = new Set([...(s.owned || []), ...(s.ordered || []), ...(s.skip || [])]); return Array.from({ length: s.total || 0 }, (_, i) => i + 1).filter((v) => !o.has(v)); };
+/* 每一本書三種狀態：未收集／已下單（付了錢、還沒到貨）／已收集，集數另外可以標「不收」。
+   集數存在 owned、ordered、skip 三個陣列（互不重疊），相關書用 x.owned、x.ordered */
+const STATE_T = { none: '未收集', ord: '已下單', own: '已收集', skip: '不收' };
 const orderedVols = (s) => { const o = new Set(s.owned || []); return [...new Set(s.ordered || [])].filter((v) => !o.has(v) && (!s.total || v <= s.total)).sort((a, b) => a - b); };
-const volState = (s, v) => ((s.owned || []).includes(v) ? 'own' : (s.ordered || []).includes(v) ? 'ord' : 'none');
+const volState = (s, v) => ((s.owned || []).includes(v) ? 'own' : (s.ordered || []).includes(v) ? 'ord' : (s.skip || []).includes(v) ? 'skip' : 'none');
 function setVols(s, a, b, st) {
-  const own = new Set(s.owned || []); const ord = new Set(s.ordered || []);
-  for (let x = a; x <= b; x++) { own.delete(x); ord.delete(x); if (st === 'own') own.add(x); else if (st === 'ord') ord.add(x); }
+  const own = new Set(s.owned || []); const ord = new Set(s.ordered || []); const skip = new Set(s.skip || []);
+  for (let x = a; x <= b; x++) { own.delete(x); ord.delete(x); skip.delete(x); if (st === 'own') own.add(x); else if (st === 'ord') ord.add(x); else if (st === 'skip') skip.add(x); }
   s.owned = [...own].sort((p, q) => p - q); s.ordered = [...ord].sort((p, q) => p - q);
+  if (skip.size) s.skip = [...skip].sort((p, q) => p - q); else delete s.skip;
 }
 const xState = (x) => (x.owned ? 'own' : x.ordered ? 'ord' : 'none');
 const extrasInfo = (s) => { const xs = s.extras || []; return { n: xs.length, own: xs.filter((x) => x.owned).length, ord: xs.filter((x) => !x.owned && x.ordered).length }; };
@@ -66,7 +72,7 @@ const orderedTotal = (s) => orderedVols(s).length + extrasInfo(s).ord;
 // 新刊：已經追上的作品（追新／已收齊），台灣又出了、還沒買也沒下單的集數（latest 是網路查到的出版進度）
 function newVols(s) {
   const tw = s.latest?.tw; if (!tw || !['ongoing', 'done'].includes(s.status)) return [];
-  const own = s.owned || []; const ord = new Set(s.ordered || []); const max = own.length ? Math.max(...own) : 0;
+  const own = s.owned || []; const ord = new Set([...(s.ordered || []), ...(s.skip || [])]); const max = own.length ? Math.max(...own) : 0;
   const r = []; for (let v = max + 1; v <= tw; v++) if (!ord.has(v)) r.push(v);
   return r;
 }
@@ -355,13 +361,13 @@ function visibleSeries() {
   const q = S.q.trim().toLowerCase();
   let list = allSeries().filter((s) => passFilter(s, S.filter));
   if (q) list = list.filter((s) => [s.title, s.keyword, s.note, s.subtitle, ...(s.extras || []).map((x) => x.name)].some((x) => (x || '').toLowerCase().includes(q)));
-  const ratio = (s) => (s.total ? ownedCount(s) / s.total : 0);
+  const ratio = (s) => (goalOf(s) ? ownedCount(s) / goalOf(s) : 0);
   const cmp = {
     recent: (a, b) => (b.updated || '').localeCompare(a.updated || ''),
     name: (a, b) => a.title.localeCompare(b.title, 'zh-Hant'),
     progress: (a, b) => ratio(b) - ratio(a) || a.title.localeCompare(b.title, 'zh-Hant'),
     missing: (a, b) => {   // 有買、還沒齊、缺最少的排前面
-      const m = (s) => { const o = ownedCount(s); return o && s.total > o ? s.total - o : 1e4 + (o ? 0 : 1); };
+      const m = (s) => { const o = ownedCount(s); const g = goalOf(s); return o && g > o ? g - o : 1e4 + (o ? 0 : 1); };
       return m(a) - m(b) || a.title.localeCompare(b.title, 'zh-Hant');
     },
     spent: (a, b) => (Number(b.spent) || 0) - (Number(a.spent) || 0) || a.title.localeCompare(b.title, 'zh-Hant'),
@@ -486,17 +492,18 @@ function watchPin(s) {
   return `<span class="watchpin ${hot ? 'hot' : ''}">${lows.length ? money(Math.min(...lows)) : `${I.mag}${aw.length}`}</span>`;
 }
 // 收集程度：full＝全收、part＝收了一部分、none＝一本都沒有（書櫃上用顏色區分）
-function collectLevel(s) { const own = ownedCount(s); return s.total && own >= s.total ? 'full' : own ? 'part' : 'none'; }
+function collectLevel(s) { const own = ownedCount(s); return s.total && own >= goalOf(s) ? 'full' : own ? 'part' : 'none'; }
 // 進度條：已收（實色）＋已下單（藍色斜紋）
 function barHTML(s) {
-  const own = ownedCount(s); const ord = orderedVols(s).length; const tot = s.total || 0;
+  const own = ownedCount(s); const ord = orderedVols(s).length; const tot = goalOf(s);
   const p = tot ? Math.min(100, (own / tot) * 100) : 0; const o = tot ? Math.min(100 - p, (ord / tot) * 100) : 0;
   return `<span class="bar"><i style="width:${p}%"></i>${o ? `<i class="o" style="width:${o}%"></i>` : ''}</span>`;
 }
 // 「12/14」數字＋已下單幾本
 function countHTML(s) {
   const own = ownedCount(s); const ord = orderedVols(s).length;
-  return `<span class="cnt num"><b>${own}</b>/${s.total || '?'}${ord ? `<em class="ordn">+${ord}</em>` : ''}</span>`;
+  const sk = skipVols(s);
+  return `<span class="cnt num" ${sk.length ? `title="共 ${s.total} 集，第 ${rangeText(sk)} 集不收"` : ''}><b>${own}</b>/${s.total ? goalOf(s) : '?'}${ord ? `<em class="ordn">+${ord}</em>` : ''}</span>`;
 }
 function xtagHTML(s) {
   const xi = extrasInfo(s); if (!xi.n) return '';
@@ -523,7 +530,7 @@ function listHTML(list) {
   const rows = list.map((s) => {
     const own = ownedCount(s); const ord = orderedVols(s); const nv = newVols(s).length;
     const miss = missingVols(s);
-    const missTxt = !s.total ? '—' : !miss.length ? (ord.length ? '<span class="ordn">等到貨</span>' : '<span class="ok">收齊</span>') : !own && !ord.length ? `全部（${s.total}）` : rangeText(miss);
+    const missTxt = !s.total ? '—' : !miss.length ? (ord.length ? '<span class="ordn">等到貨</span>' : '<span class="ok">收齊</span>') : !own && !ord.length ? `全部（${goalOf(s)}）` : rangeText(miss);
     const ordTxt = ord.length ? `<span class="ordn">訂 ${rangeText(ord, 3)}</span>` : '';
     const mob = [STATUS[s.status]?.t || '', s.total && miss.length && (own || ord.length) ?`缺 ${rangeText(miss, 3)}` : '', ordTxt, nv ? `<span class="newt">新刊 ${nv}</span>` : ''].filter(Boolean).join('・');
     const sub = [xtagHTML(s), nv ? `<span class="newt">新刊 ${nv}</span>` : ''].filter(Boolean).join('');
@@ -799,10 +806,10 @@ function stepSeries(el, d) {
   b.classList.remove('swap-n', 'swap-p'); void b.offsetWidth; b.classList.add(d > 0 ? 'swap-n' : 'swap-p');
 }
 function seriesBody(s) {
-  const own = ownedCount(s); const owned = new Set(s.owned || []); const ordered = new Set(orderedVols(s));
+  const own = ownedCount(s); const owned = new Set(s.owned || []); const ordered = new Set(orderedVols(s)); const skips = skipVols(s); const skipped = new Set(skips);
   const watchedVols = new Set((s.watch || []).filter((w) => w.on && w.volume).map((w) => w.volume));
   const vols = Array.from({ length: s.total || 0 }, (_, i) => i + 1).map((v) => {
-    const st = owned.has(v) ? 'own' : ordered.has(v) ? 'ord' : 'none';
+    const st = owned.has(v) ? 'own' : ordered.has(v) ? 'ord' : skipped.has(v) ? 'skip' : 'none';
     return `<button class="vol num ${st === 'none' ? '' : st} ${st === 'none' && watchedVols.has(v) ? 'watched' : ''}" data-vol="${v}" aria-label="第 ${v} 集：${STATE_T[st]}">${v}</button>`;
   }).join('');
   const brush = S.brush || 'own';
@@ -840,6 +847,7 @@ function seriesBody(s) {
   const facts = [
     s.total && (own || ordList.length) && miss.length ? `缺 <b class="num">${rangeText(miss, 4)}</b>` : '',
     ordList.length ? `<span class="ordn">已下單 <b class="num">${rangeText(ordList, 4)}</b></span>` : '',
+    skips.length ? `<span class="skipn">不收 <b class="num">第 ${rangeText(skips, 4)} 集</b></span>` : '',
     s.spent != null ? `已花 <b class="num">${money(s.spent)}</b>` : '',
     s.listPrice != null ? `定價 <b class="num">${money(s.listPrice)}</b>` : '',
     s.buyDate ? `購於 <b class="num">${esc(s.buyDate)}</b>` : '',
@@ -856,7 +864,7 @@ function seriesBody(s) {
         <span class="pill">${esc(s.edition || '一般版')} ▾<select data-f="edition">${EDITIONS.map((e) => `<option ${e === s.edition ? 'selected' : ''}>${e}</option>`).join('')}</select></span>
         <span class="pill">${s.finished ? '已完結' : '連載中'} ▾<select data-f="finished"><option value="1" ${s.finished ? 'selected' : ''}>已完結</option><option value="0" ${!s.finished ? 'selected' : ''}>連載中</option></select></span>
       </div>
-      <div class="prog-row"><div class="big-prog"><b class="num">${own}</b>/ ${s.total || '?'} 集</div>${orderedTotal(s)
+      <div class="prog-row"><div class="big-prog"><b class="num">${own}</b>/ ${s.total ? goalOf(s) : '?'} 集${skips.length ? `<small>（共 ${s.total} 集）</small>` : ''}</div>${orderedTotal(s)
         ? `<button class="arrive num" data-act="arrive" title="已下單的全部改成已收集">${I.check}${ordList.length > 1 && !xi.ord ? `${ordList.length} 集到貨` : arriveLabel(s)}</button>` : ''}${nv
         ? `<button class="nextvol num" data-act="nextvol" aria-label="${nvLabel(nv)}" title="${nvLabel(nv)}">${I.plus}第 ${nv.v} 集</button>` : ''}</div>
       ${facts ? `<div class="hero-facts">${facts}</div>` : ''}
@@ -868,11 +876,11 @@ function seriesBody(s) {
     <h4>集數
       <span class="stepper" style="margin-left:auto"><button data-act="total" data-d="-1" aria-label="減少集數">−</button><span class="num">${s.total || 0}</span><button data-act="total" data-d="1" aria-label="增加集數">＋</button></span></h4>
     ${pub}
-    ${s.total ? `<div class="brush"><span>點一下標成</span><div class="seg">${[['own', '已收集'], ['ord', '已下單']].map(([k, t]) =>
+    ${s.total ? `<div class="brush"><span>點一下標成</span><div class="seg">${[['own', '已收集'], ['ord', '已下單'], ['skip', '不收']].map(([k, t]) =>
         `<button data-brush="${k}" class="b-${k}" aria-pressed="${brush === k}"><i></i>${t}</button>`).join('')}</div></div>
       <div class="vols">${vols}</div>
-      <div class="legend"><span><i class="own"></i>已收集</span><span><i class="ord"></i>已下單</span><span><i></i>未收集</span><span><i class="w"></i>追蹤中</span></div>
-      <div class="vol-acts"><p class="hint"><span class="mob-i">長按後拖曳，可一次標一段</span><span class="desk-i">Shift＋點，可一次標一段</span>；再點一次同樣狀態＝改回未收集</p>
+      <div class="legend"><span><i class="own"></i>已收集</span><span><i class="ord"></i>已下單</span><span><i></i>未收集</span><span><i class="skip"></i>不收</span><span><i class="w"></i>追蹤中</span></div>
+      <div class="vol-acts"><p class="hint"><span class="mob-i">長按後拖曳，可一次標一段</span><span class="desk-i">Shift＋點，可一次標一段</span>；再點一次同樣狀態＝改回未收集。「不收」＝有出但不打算收（像公式書），不算缺集</p>
         <button class="minibtn acc" data-act="allvol">全部已收</button><button class="minibtn" data-act="novol">清除</button></div>`
       : '<p class="hint">先用右上角＋設定出版集數。</p>'}
   </div>
@@ -1020,6 +1028,7 @@ function saveBuy(el) {
     const own = new Set(s.owned || []); const ord = new Set(s.ordered || []);
     for (const v of vols) if (!own.has(v) && !ord.has(v)) own.add(v);
     s.owned = [...own].sort((a, b) => a - b);
+    if (s.skip) { s.skip = s.skip.filter((v) => !own.has(v)); if (!s.skip.length) delete s.skip; }   // 不收的後來還是買了
     if (vols.length && Math.max(...vols) > (s.total || 0)) s.total = Math.max(...vols);
     for (const x of s.extras || []) if (xs.includes(x.name) && !x.owned && !x.ordered) x.owned = true;
   }
@@ -1158,8 +1167,8 @@ function exportCSV() {
 
 // 「下一集」：已收最大集數的下一集；已經收到最後一集但中間有缺 → 補最前面缺的；全收齊又還在連載 → 新出的一集（集數＋1）
 function nextVol(s) {
-  const own = s.owned || []; const ord = new Set(orderedVols(s)); let max = own.length ? Math.max(...own) : 0;
-  while (ord.has(max + 1)) max++;   // 緊接著的已下單集數有著落了，往後找
+  const own = s.owned || []; const ord = new Set(orderedVols(s)); const skip = new Set(s.skip || []); let max = own.length ? Math.max(...own) : 0;
+  while (ord.has(max + 1) || skip.has(max + 1)) max++;   // 緊接著的已下單集數有著落了、不收的不用買，往後找
   if (s.total && max < s.total) return { v: max + 1 };
   if (ord.size) max = Math.max(max, ...ord);
   const miss = missingVols(s); if (miss.length) return { v: miss[0] };
@@ -1200,7 +1209,7 @@ function openQuick(id) {
   const s = findSeries(id); if (!s) return;
   const nv = nextVol(s);
   openSheet({ title: '快速動作', kind: 'quick', data: { id }, body: `
-    <div class="qhead">${coverHTML(s)}</div><div><b>${esc(s.title)}</b><small>${STATUS[s.status]?.t || ''}・已收 ${ownedCount(s)}／${s.total || '?'} 集${orderedVols(s).length ? `・已下單 ${orderedVols(s).length}` : ''}</small></div></div>
+    <div class="qhead">${coverHTML(s)}</div><div><b>${esc(s.title)}</b><small>${STATUS[s.status]?.t || ''}・已收 ${ownedCount(s)}／${s.total ? goalOf(s) : '?'} 集${orderedVols(s).length ? `・已下單 ${orderedVols(s).length}` : ''}</small></div></div>
     <div class="qlist">
       ${orderedTotal(s) ? `<button class="btn block arrive-b" data-act="qarrive">${I.check}${arriveLabel(s)}</button>` : ''}
       ${nv ? `<button class="btn primary block" data-act="qnext">${I.plus}${nvLabel(nv)}</button>` : ''}
@@ -1211,14 +1220,14 @@ function openQuick(id) {
 }
 function autoStatus(s) {
   const own = ownedCount(s);
-  if (s.total && own >= s.total) { if (['partial', 'want', 'rare', 'ongoing', 'done'].includes(s.status)) s.status = s.finished ? 'done' : 'ongoing'; }
+  if (s.total && own >= goalOf(s)) { if (['partial', 'want', 'rare', 'ongoing', 'done'].includes(s.status)) s.status = s.finished ? 'done' : 'ongoing'; }
   else if ((own > 0 || orderedVols(s).length) && ['want', 'rare', 'done'].includes(s.status)) s.status = 'partial';   // 下單了也算開始收
   else if (own === 0 && !orderedVols(s).length && s.status === 'partial') s.status = 'want';
 }
 
 /* ------------------------------------------------------------ 加入行情搜尋 */
 function openWatchComposer(s) {
-  const owned = new Set([...(s.owned || []), ...(s.ordered || [])]);   // 已下單的不用再找
+  const owned = new Set([...(s.owned || []), ...(s.ordered || []), ...(s.skip || [])]);   // 已下單、不收的不用再找
   const watched = new Set((s.watch || []).map((w) => w.volume).filter(Boolean));
   const missing = Array.from({ length: s.total || 0 }, (_, i) => i + 1).filter((v) => !owned.has(v) && !watched.has(v));
   // 一本都還沒有（也沒下單）的，多半是想整套買，預設「整套」
@@ -1249,7 +1258,7 @@ function composerItems(el) {
 }
 function drawComposer(el) {
   const { _st: st, _s: s } = el;
-  const owned = new Set([...(s.owned || []), ...(s.ordered || [])]);   // 已有或已下單的畫淡
+  const owned = new Set([...(s.owned || []), ...(s.ordered || []), ...(s.skip || [])]);   // 已有、已下單、不收的畫淡
   const items = composerItems(el);
   const names = new Set(allSeries().flatMap((x) => (x.watch || []).map((w) => w.name)));
   const dup = items.filter((i) => names.has(i.name)).length;
@@ -1454,11 +1463,12 @@ document.addEventListener('click', (e) => {
       const before = snap(s); const n0 = (s.owned || []).length + (s.ordered || []).length;
       s.total = Math.max(0, (s.total || 0) + +t.closest('[data-act]').dataset.d); s.owned = (s.owned || []).filter((v) => v <= s.total);
       s.ordered = (s.ordered || []).filter((v) => v <= s.total);
+      if (s.skip) { s.skip = s.skip.filter((v) => v <= s.total); if (!s.skip.length) delete s.skip; }
       autoStatus(s); save(s, '集數'); refreshOpenSheet(); render();
       if (s.owned.length + s.ordered.length < n0) undoable(`第 ${s.total + 1} 集的收藏／下單紀錄已移除`, before);   // 減集數會吃掉已收紀錄
       return;
     }
-    if (act === 'allvol') { const before = snap(s); setVols(s, 1, s.total, 'own'); autoStatus(s); save(s, '全部已收'); refreshOpenSheet(); render(); undoable('已全部設為已收集', before); return; }
+    if (act === 'allvol') { const before = snap(s); const sk = new Set(s.skip || []); for (let v = 1; v <= s.total; v++) if (!sk.has(v)) setVols(s, v, v, 'own'); autoStatus(s); save(s, '全部已收'); refreshOpenSheet(); render(); undoable('已全部設為已收集', before); return; }
     if (act === 'novol') { const before = snap(s); s.owned = []; s.ordered = []; autoStatus(s); save(s, '清除集數'); refreshOpenSheet(); render(); undoable('已清除所有已收集／已下單', before); return; }
     if (act === 'addwatch') { openWatchComposer(s); return; }
     if (act === 'cover') { openCoverPicker(s, (url) => { s.cover = url; save(s, '換封面'); refreshOpenSheet(); render(); }); return; }
@@ -1563,7 +1573,7 @@ document.addEventListener('click', (e) => {
       sheet._lastC = v; drawComposer(sheet); return;
     }
     const ce = t.closest('[data-ced]'); if (ce) { st.ed = ce.dataset.ced; drawComposer(sheet); return; }
-    if (act === 'cmissing') { const owned = new Set([...(sheet._s.owned || []), ...(sheet._s.ordered || [])]); st.vols = new Set(Array.from({ length: sheet._s.total || 0 }, (_, i) => i + 1).filter((v) => !owned.has(v))); drawComposer(sheet); return; }
+    if (act === 'cmissing') { const owned = new Set([...(sheet._s.owned || []), ...(sheet._s.ordered || []), ...(sheet._s.skip || [])]); st.vols = new Set(Array.from({ length: sheet._s.total || 0 }, (_, i) => i + 1).filter((v) => !owned.has(v))); drawComposer(sheet); return; }
     if (act === 'wsave') { saveComposer(sheet); return; }
   }
   // ---- 封面
@@ -1721,7 +1731,7 @@ function volsOf(sheet, attr) { return [...sheet.querySelectorAll(`[data-${attr}]
 function paintBase(sheet, attr) {
   if (attr === 'vol') {
     const s = findSeries(sheet.dataset.id); const m = new Map();
-    orderedVols(s || {}).forEach((v) => m.set(v, 'ord')); (s?.owned || []).forEach((v) => m.set(v, 'own'));
+    (s?.skip || []).forEach((v) => m.set(v, 'skip')); orderedVols(s || {}).forEach((v) => m.set(v, 'ord')); (s?.owned || []).forEach((v) => m.set(v, 'own'));
     return m;
   }
   return new Set(sheet._st.vols);
@@ -1733,7 +1743,7 @@ function showPaint() {
     const v = +btn.dataset[attr]; const inR = v >= a && v <= b && !btn.disabled;
     if (attr === 'vol') {
       const st = inR ? state : (base.get(v) || 'none');
-      btn.classList.toggle('own', st === 'own'); btn.classList.toggle('ord', st === 'ord');
+      btn.classList.toggle('own', st === 'own'); btn.classList.toggle('ord', st === 'ord'); btn.classList.toggle('skip', st === 'skip');
       if (inR) btn.classList.remove('watched');
     } else btn.classList.toggle('own', inR ? state : base.has(v));
     btn.classList.toggle('paint', inR);
