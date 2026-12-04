@@ -18,7 +18,7 @@ const STATUS_ORDER = ['partial', 'ongoing', 'want', 'rare', 'done'];
 const STATUS_COLOR = { partial: 'var(--warn)', ongoing: 'var(--blue)', done: 'var(--good)', want: 'var(--ink-3)', rare: 'var(--accent)' };
 const EDITIONS = ['一般版', '全彩版', '完全版', '愛藏版', '典藏版'];
 const ED_WORD = { 全彩版: '全彩', 完全版: '完全版', 愛藏版: '愛藏', 典藏版: '典藏' };
-const SOURCES = { ruten: '露天', yahoo: 'Yahoo', carousell: '旋轉', shopee: '蝦皮', fb_market: 'FB 市集', fb_groups: 'FB 社團', books: '博客來', kingstone: '金石堂' };
+const SOURCES = { ruten: '露天', yahoo: 'Yahoo', carousell: '旋轉', shopee: '蝦皮', fb_market: 'FB 市集', fb_groups: 'FB 社團', books: '博客來', kingstone: '金石堂', eslite: '誠品', sanmin: '三民', taaze: '讀冊' };
 const MIN_PER_ITEM = 2.2;     // 電腦端每一項大約要搜幾分鐘（docs/README.md 實測）
 const RUN_LIMIT_MIN = 170;    // 排程上限 3 小時，留點餘裕
 const RUN_HOURS = [0, 6, 12, 18];
@@ -589,14 +589,14 @@ function pricesHTML() {
       <div class="pgroup-h" data-open="${s.id}" role="button" tabindex="0" aria-label="開啟 ${esc(s.title)}">${coverHTML(s)}</div><b>${esc(s.title)}</b><small>${items.length} 項</small><span class="go">${I.right}</span></div>
       ${items.map((w) => priceItemHTML(w)).join('')}
     </section>`).join('');
-  return `<h1 class="page-title">行情追蹤</h1><p class="page-sub">電腦每天 0／6／12／18 點搜尋露天、蝦皮、Yahoo、旋轉、FB；點一項看在售清單</p>${head}${srcBar}<div class="prices-wrap">${body}</div>`;
+  return `<h1 class="page-title">行情追蹤</h1><p class="page-sub">電腦每天 0／6／12／18 點搜尋露天、蝦皮、Yahoo、旋轉、FB，和書店有庫存的新書；點一項看在售清單</p>${head}${srcBar}<div class="prices-wrap">${body}</div>`;
 }
 // 選了單一來源時，重算該來源的筆數與最低價
 function priceView(w) {
   const p = priceOf(w.name); if (!p || S.psrc === 'all') return p;
   const list = (p.list || []).filter((r) => r.source === S.psrc);
   const priced = list.filter((r) => r.price != null && !r.guess && !r.bundle && !r.odd).sort((a, b) => a.price - b.price);
-  return { ...p, list, count: list.length, low: priced[0] || null, ref: null, hist: null, new: list.filter((r) => r.new).length };
+  return { ...p, list, count: list.length, low: priced[0] || null, hist: null, new: list.filter((r) => r.new).length };
 }
 // 走勢的文字說明：電腦版滑鼠停在小圖上看，手機版展開那一項時直接列出
 function trendText(hist) {
@@ -623,16 +623,15 @@ function priceItemHTML(w) {
     : p.low ? `<b class="num">${money(p.low.price)}</b><small>${SOURCES[p.low.source] || p.low.source}・${p.count} 筆在售</small>`
     : `<small>${S.psrc !== 'all' ? (p.count ? `${p.count} 筆，價格要看貼文` : '這個來源沒有在售') : p.count ? `${p.count} 筆，價格要看貼文` : '目前沒有在售'}</small>`;
   const rows = (p?.list || []).map((r) => `<a class="prow" href="${esc(r.url)}" target="_blank" rel="noopener">
-      <span class="src">${SOURCES[r.source] || r.source}</span><span class="tt">${esc(r.title)}${r.new ? '<span class="tag new">新</span>' : ''}${r.bundle ? '<span class="tag">多本</span>' : ''}${r.n ? `<span class="tag">${r.n} 本</span>` : ''}${r.short ? `<span class="tag">缺 ${r.short} 集</span>` : ''}${r.odd && !r.short ? '<span class="tag">價格怪</span>' : ''}</span>
+      <span class="src">${SOURCES[r.source] || r.source}</span><span class="tt">${esc(r.title)}${r.new ? '<span class="tag new">新</span>' : ''}${r.store ? '<span class="tag">書店有貨</span>' : ''}${r.bundle ? '<span class="tag">多本</span>' : ''}${r.n ? `<span class="tag">${r.n} 本</span>` : ''}${r.short ? `<span class="tag">缺 ${r.short} 集</span>` : ''}${r.odd && !r.short ? '<span class="tag">價格怪</span>' : ''}</span>
       <span class="pp num">${r.price == null ? '詢價' : (r.guess ? '約' : '') + money(r.price)}</span></a>`).join('');
-  const refs = p?.ref ? Object.entries(p.ref).map(([k, r]) => `<a class="prow" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="src">新書</span><span class="tt">${SOURCES[k] || k}${r.note ? `（${esc(r.note)}）` : ''}</span><span class="pp num">${money(r.price)}</span></a>`).join('') : '';
   const tt = trendText(p?.hist);
   const trend = tt ? `<div class="prow trend"><span class="src">走勢</span><span class="tt">${esc(tt)}</span></div>` : '';
-  const more = rows || refs || trend;
+  const more = rows || trend;
   return `<div class="pitem ${deal ? 'deal' : ''} ${p && !p.count && S.psrc !== 'all' ? 'dim' : ''}" data-pitem>
     <button class="pitem-h" data-act="pexpand"><span class="n">${esc(w.name)}${p?.new ? `<span class="tag new">新 ${p.new}</span>` : ''}${deal ? '<span class="tag">低於上限</span>' : ''}<small>搜尋「${esc(w.query)}」${w.max_price ? `・上限 ${money(w.max_price)}` : ''}</small></span>
       ${sparkHTML(p?.hist)}<span class="p">${right}</span>${more ? I.chev : ''}</button>
-    ${more ? `<div class="plist">${trend}${rows}${refs}</div>` : ''}</div>`;
+    ${more ? `<div class="plist">${trend}${rows}</div>` : ''}</div>`;
 }
 
 /* ------------------------------------------------------------ 設定頁 */
