@@ -21,7 +21,7 @@ const ED_WORD = { 全彩版: '全彩', 完全版: '完全版', 愛藏版: '愛�
 const SOURCES = { ruten: '露天', yahoo: 'Yahoo', carousell: '旋轉', shopee: '蝦皮', fb_market: 'FB 市集', fb_groups: 'FB 社團', books: '博客來', kingstone: '金石堂', eslite: '誠品', sanmin: '三民', taaze: '讀冊' };
 const MIN_PER_ITEM = 2.2;     // 電腦端每一項大約要搜幾分鐘（docs/README.md 實測）
 const RUN_LIMIT_MIN = 170;    // 排程上限 3 小時，留點餘裕
-const RUN_HOURS = [0, 6, 12, 18];
+const RUN_HOURS = [6, 18];
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -345,6 +345,20 @@ function stats() {
   const ordered = ss.reduce((a, s) => a + orderedTotal(s), 0);
   return { works: ss.length, vols, spent, watching, ordered, done: ss.filter((s) => s.status === 'done').length };
 }
+// 本月／上月花費（依購買明細的日期，用這台裝置的當地時間判斷月份）
+const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+function monthSpend() {
+  const now = new Date(); const cur = ymOf(now); const prev = ymOf(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const r = { month: now.getMonth() + 1, sum: 0, n: 0, unk: 0, last: 0 };
+  for (const s of allSeries()) for (const b of buysOf(s)) {
+    const m = b.date?.slice(0, 7); const c = buyCost(b);
+    if (m === cur) { r.sum += c || 0; r.n += buyN(b); if (c == null) r.unk++; } else if (m === prev) r.last += c || 0;
+  }
+  return r;
+}
+function monthSub(m) {
+  return [m.n ? `${m.n} 本` : '這個月還沒買', m.unk ? `${m.unk} 筆沒填價錢` : ''].filter(Boolean).join('・');
+}
 function filterCount(f) { return allSeries().filter((s) => passFilter(s, f)).length; }
 function passFilter(s, f) {
   switch (f) {
@@ -413,13 +427,20 @@ function renderNav() {
       <div><b class="num">${st.works}</b><span>部作品</span></div>
       <div><b class="num">${st.vols.toLocaleString()}</b><span>本已收</span>${st.ordered ? `<span class="osub">＋${st.ordered} 已下單</span>` : ''}</div>
       <div><b class="num">${money(st.spent)}</b><span>累計花費</span></div>
-      <div><b class="num">${st.watching}</b><span>項追蹤行情</span></div></div>
+      <div><b class="num">${st.watching}</b><span>項追蹤行情</span></div>
+      ${monthBtn('side-month')}</div>
     ${sideInsightsHTML()}` : ''}
     ${S.lib ? `<button class="btn primary block add" data-act="add">${I.plus}新增漫畫</button>` : ''}`;
   document.querySelectorAll('.sync').forEach((el) => { el.dataset.s = S.sync; el.querySelector('span').textContent = S.syncMsg; });
 }
 
 // 側欄：收藏狀態分布條＋快收齊前三名
+// 本月花費按鈕（書櫃統計條／側欄／行情頁共用），點了到明細頁
+function monthBtn(cls) {
+  const m = monthSpend();
+  return `<button class="${cls}" data-tab="ledger" title="看購買明細"><span class="ml">${m.month} 月花費</span><b class="num">${money(m.sum)}</b>
+    <span class="ms">${monthSub(m)}</span><span class="mlast">上月 ${money(m.last)}</span></button>`;
+}
 function sideInsightsHTML() {
   const ss = allSeries(); if (!ss.length) return '';
   const cnt = Object.fromEntries(STATUS_ORDER.map((k) => [k, ss.filter((s) => s.status === k).length]));
@@ -455,6 +476,7 @@ function shelfHTML() {
       <div class="stat"><b class="num">${st.works}</b><span>部作品</span></div>
       <div class="stat"><b class="num">${st.vols.toLocaleString()}<small>本</small></b><span>已收藏</span>${st.ordered ? `<span class="osub">＋${st.ordered} 本已下單</span>` : ''}</div>
       <div class="stat"><b class="num">${money(st.spent)}</b><span>累計花費</span></div>
+      ${monthBtn('stat smonth')}
     </div>
     <h1 class="page-title desk">我的書櫃</h1>
     <div class="tools">
@@ -570,12 +592,13 @@ function pricesHTML() {
     .map((s) => ({ s, items: activeWatch(s), hot: activeWatch(s).some((w) => priceOf(w.name)?.new) }))
     .sort((a, b) => (b.hot - a.hot) || a.s.title.localeCompare(b.s.title, 'zh-Hant'));
   const errs = P?.errors && Object.keys(P.errors).length ? `<div class="errs">⚠ 上次沒搜成功：${Object.keys(P.errors).map((k) => SOURCES[k] || k).join('、')}</div>` : '';
-  const head = `<div class="runcard">
+  let head = `<div class="runcard">
       <div class="r1"><b class="num">${est.total}</b><span>項在電腦上追蹤</span></div>
       <div class="r2">上次搜尋 ${P?.updated ? fmtTime(P.updated) : '還沒有結果'}　・　下次 ${fmtTime(nextRun().toISOString())}<br>
         跑一輪約 ${est.minutes} 分鐘${est.over ? '（超過 3 小時上限，建議關掉一些）' : ''}</div>${errs}</div>`;
+  head += monthBtn('monthbar');
   if (!groups.length) {
-    return `<h1 class="page-title">行情追蹤</h1><p class="page-sub">電腦每天 0／6／12／18 點搜尋二手價</p>${head}
+    return `<h1 class="page-title">行情追蹤</h1><p class="page-sub">電腦每天 6／18 點搜尋二手價</p>${head}
       <div class="empty"><b>🔍</b>還沒有追蹤任何一本。<br>到書櫃點一部作品，按「加入行情搜尋」。</div>`;
   }
   // 來源篩選：只列出目前結果裡真的有的平台
@@ -589,7 +612,7 @@ function pricesHTML() {
       <div class="pgroup-h" data-open="${s.id}" role="button" tabindex="0" aria-label="開啟 ${esc(s.title)}">${coverHTML(s)}</div><b>${esc(s.title)}</b><small>${items.length} 項</small><span class="go">${I.right}</span></div>
       ${items.map((w) => priceItemHTML(w)).join('')}
     </section>`).join('');
-  return `<h1 class="page-title">行情追蹤</h1><p class="page-sub">電腦每天 0／6／12／18 點搜尋露天、蝦皮、Yahoo、旋轉、FB，和書店有庫存的新書；點一項看在售清單</p>${head}${srcBar}<div class="prices-wrap">${body}</div>`;
+  return `<h1 class="page-title">行情追蹤</h1><p class="page-sub">電腦每天 6／18 點搜尋露天、蝦皮、Yahoo、旋轉、FB，和書店有庫存的新書；點一項看在售清單</p>${head}${srcBar}<div class="prices-wrap">${body}</div>`;
 }
 // 選了單一來源時，重算該來源的筆數與最低價
 function priceView(w) {
@@ -675,7 +698,7 @@ function settingsHTML() {
   </div>
   <div class="setcard">
     <h4>行情搜尋怎麼運作</h4>
-    <p style="margin:0">在作品頁按「加入行情搜尋」→ 存到 GitHub → 家裡電腦每天 0／6／12／18 點排程開始前先讀這份清單，搜完把最低價寫回來，顯示在「行情」頁。電腦沒開機那次就跳過。</p>
+    <p style="margin:0">在作品頁按「加入行情搜尋」→ 存到 GitHub → 家裡電腦每天 6／18 點排程開始前先讀這份清單，搜完把最低價寫回來，顯示在「行情」頁。電腦沒開機那次就跳過。</p>
   </div></div></div>`;
 }
 
@@ -886,7 +909,7 @@ function seriesBody(s) {
 
   <div class="section">
     <h4>電腦行情搜尋<button class="act" data-act="addwatch">＋ 加入行情搜尋</button></h4>
-    ${watches || '<p class="hint" style="margin-top:0">還沒有追蹤。加入後，家裡電腦每天 0／6／12／18 點會去露天、蝦皮、Yahoo、旋轉、FB 搜尋這本的二手價。</p>'}
+    ${watches || '<p class="hint" style="margin-top:0">還沒有追蹤。加入後，家裡電腦每天 6／18 點會去露天、蝦皮、Yahoo、旋轉、FB 搜尋這本的二手價。</p>'}
   </div>
   </div><div>
 
