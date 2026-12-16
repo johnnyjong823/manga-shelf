@@ -1318,7 +1318,8 @@ async function bgmSearch(keyword) {
 function openCoverPicker(s, onPick) {
   const el = openSheet({ title: '換封面', tall: true, kind: 'cover', body: `
     <label class="searchbox" style="margin-top:4px">${I.search}<input id="cq" type="search" value="${esc(s.keyword || s.title)}" enterkeyhint="search"></label>
-    <p class="hint">資料來自 Bangumi 番組計劃，可以改用日文原名搜。</p>
+    <label class="btn ghost block" style="cursor:pointer;margin-top:10px">${I.plus}上傳自己的圖片／拍照<input type="file" id="cfile" accept="image/*" hidden></label>
+    <p class="hint">上傳的圖會自動縮小存進收藏資料；下面是 Bangumi 番組計劃的搜尋結果，可以改用日文原名搜。</p>
     <div class="cands" id="cands" style="margin-top:12px"></div>
     <div class="section"><h4>或貼圖片網址</h4><div class="row" style="display:flex;gap:8px"><input class="input" id="curl" placeholder="https://…jpg"><button class="btn" data-act="curl">使用</button></div></div>
     ${s.cover ? '<div class="section"><button class="btn danger block" data-act="cnone">移除封面</button></div>' : ''}` });
@@ -1332,7 +1333,30 @@ function openCoverPicker(s, onPick) {
     } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
   };
   $('#cq', el).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); run(); } });
+  $('#cfile', el).addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { el._pick(await shrinkCover(f)); closeTop(); } catch (err) { toast(err.message); }
+    e.target.value = '';
+  });
   run();
+}
+// 上傳的封面縮到最多 320×480 的 JPEG data URL，直接存在 library.json（資料 repo 是私人的，圖放那裡網頁讀不到）
+async function shrinkCover(file, maxW = 320, maxH = 480) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  try { img.src = url; await img.decode(); } catch { throw new Error('讀不到這張圖片，換 JPG 或 PNG 試試'); } finally { URL.revokeObjectURL(url); }
+  const k = Math.min(1, maxW / img.naturalWidth, maxH / img.naturalHeight);
+  const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+  // 大照片一次縮太多會鋸齒（Safari 不吃 imageSmoothingQuality），先每次減半
+  let src = img, sw = img.naturalWidth, sh = img.naturalHeight;
+  while (sw / 2 >= w * 1.5) {
+    const c = document.createElement('canvas'); c.width = Math.round(sw / 2); c.height = Math.round(sh / 2);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); src = c; sw = c.width; sh = c.height;
+  }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);   // 透明 PNG 轉 JPEG 才不會變黑底
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', 0.8);
 }
 
 /* ------------------------------------------------------------ 新增作品 */
